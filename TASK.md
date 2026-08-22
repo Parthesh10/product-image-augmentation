@@ -131,7 +131,7 @@ TASK.md. They typecheck and build clean (46 pages, 37 product routes) and all
       a textile backdrop for decor, which had four architectural presets and
       nothing else
 - [x] **CIEDE2000 colour gate** (`color.py`) — agrees with scikit-image to
-      1e-14 over 20k random pairs; `tests/test_color.py`
+      1.9e-13 over 20k random pairs; `tests/test_color.py`
 - [x] **Budget-aware relighting** — solves for its own strength against the ΔE
       budget instead of assuming a fixed one
 - [x] **Restoration layer** (`esrgan.py`, `stages.restore`) — Real-ESRGAN x4

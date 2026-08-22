@@ -5,5 +5,8 @@ pillow>=10.4
 numpy>=1.26
 gradio>=4.44
 
-# Test-only: cross-checks the CIEDE2000 implementation in imgaug/color.py.
+# Test-only, and optional: the second opinion on the CIEDE2000 implementation
+# in imgaug/color.py. tests/test_color.py skips that one check when it is
+# absent, so the suite runs without it — the Sharma, Wu & Dalal reference pairs
+# are the primary conformance test and need nothing but numpy.
 scikit-image>=0.24

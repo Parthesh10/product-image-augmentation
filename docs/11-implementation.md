@@ -122,7 +122,7 @@ checks it.
 
 Two things worth recording:
 
-- The implementation agrees with `skimage.color.deltaE_ciede2000` to **1e-14**
+- The implementation agrees with `skimage.color.deltaE_ciede2000` to **1.9e-13**
   across 20,000 random Lab pairs.
 - Relighting deliberately touches **luminance only**. L* differences are the
   cheapest part of the ΔE budget; moving a\* or b\* moves the hue of a red

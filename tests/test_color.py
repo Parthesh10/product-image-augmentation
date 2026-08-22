@@ -14,7 +14,7 @@ CASES = [
     ((50.0000,   3.1571, -77.2803), (50.0000,   0.0000, -82.7485), 2.8615),
     ((50.0000,   2.8361, -74.0200), (50.0000,   0.0000, -82.7485), 3.4412),
     ((50.0000,  -1.3802, -84.2814), (50.0000,   0.0000, -82.7485), 1.0000),
-    # Cross-checked against skimage.color.deltaE_ciede2000, which agrees to 1e-14
+    # Cross-checked against skimage.color.deltaE_ciede2000, which agrees to 1.9e-13
     # across 20k random pairs. Near-zero chroma: the hue angles are 180 deg apart
     # (third quadrant vs first), so this is small but not zero.
     ((50.0000,  -0.0009, -0.0010),  (50.0000,   0.0009,  0.0010),  0.0034),
@@ -46,6 +46,42 @@ def test_known_srgb_to_lab():
     l = rgb_to_lab(np.array([[0.5, 0.5, 0.5]]))[0]
     assert abs(l[0] - 53.389) < 0.05 and abs(l[1]) < 1e-3 and abs(l[2]) < 1e-3
 
+def test_agrees_with_skimage_over_random_pairs():
+    """The claim in this file's header, made checkable.
+
+    `docs/11` and the header both state that `delta_e2000` agrees with
+    scikit-image to 1e-14 across 20k random pairs. Measured, it is 1.9e-13 —
+    still floating-point noise, but an order of magnitude off what was written
+    down. That is the argument for the test: `scikit-image` sat in
+    requirements.txt as a "test-only" dependency that nothing imported, so the
+    figure had been carried forward unchecked.
+
+    Skipped rather than failed when scikit-image is absent: it is a large
+    dependency and the reference cases above already cover conformance. This
+    is the second opinion, not the first.
+    """
+    try:
+        from skimage.color import deltaE_ciede2000
+    except ImportError:
+        print("      (skipped — scikit-image not installed)")
+        return
+
+    rng = np.random.default_rng(7)
+    n = 20_000
+    lab1 = np.column_stack([
+        rng.uniform(0, 100, n), rng.uniform(-100, 100, n), rng.uniform(-100, 100, n),
+    ])
+    lab2 = np.column_stack([
+        rng.uniform(0, 100, n), rng.uniform(-100, 100, n), rng.uniform(-100, 100, n),
+    ])
+    mine = delta_e2000(lab1, lab2)
+    theirs = deltaE_ciede2000(lab1.reshape(-1, 1, 3), lab2.reshape(-1, 1, 3)).ravel()
+    worst = float(np.abs(mine - theirs).max())
+    assert worst < 1e-12, f"worst disagreement {worst:g} over {n} pairs"
+    print(f"      (agrees with scikit-image to {worst:.2e} over {n} pairs)")
+
+
 if __name__ == "__main__":
     test_ciede2000_reference(); test_identical_colours_are_zero(); test_known_srgb_to_lab()
+    test_agrees_with_skimage_over_random_pairs()
     print("all colour tests pass")
