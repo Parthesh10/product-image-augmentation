@@ -45,6 +45,9 @@ image = (
         "huggingface-hub==0.26.2",
     )
     .env({"HF_HOME": "/weights"})
+    # The RRDBNet definition ships from src/, so the container and the local
+    # CPU backend cannot drift apart. /root is on sys.path inside Modal.
+    .add_local_file("src/imgaug/esrgan.py", "/root/esrgan.py")
 )
 
 # Weights are downloaded once and kept. Re-downloading 850 MB per call is the
@@ -141,72 +144,6 @@ def main(image_path: str = "", out_path: str = "alpha.png") -> None:
 
 # ---------------------------------------------------------------- restoration
 
-RESTORE_URL = (
-    "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth"
-)
-
-
-def _rrdbnet():
-    """Real-ESRGAN's RRDBNet, defined inline.
-
-    The `realesrgan` pip package pulls in `basicsr`, which imports
-    `torchvision.transforms.functional_tensor` — removed in torchvision 0.17.
-    Pinning around that drags the whole image back years. The architecture is
-    sixty lines and the released weights load into it directly, so it is
-    cheaper to carry the definition than the dependency.
-    """
-    import torch
-    import torch.nn as nn
-    import torch.nn.functional as F
-
-    class ResidualDenseBlock(nn.Module):
-        def __init__(self, nf=64, gc=32):
-            super().__init__()
-            self.conv1 = nn.Conv2d(nf, gc, 3, 1, 1)
-            self.conv2 = nn.Conv2d(nf + gc, gc, 3, 1, 1)
-            self.conv3 = nn.Conv2d(nf + 2 * gc, gc, 3, 1, 1)
-            self.conv4 = nn.Conv2d(nf + 3 * gc, gc, 3, 1, 1)
-            self.conv5 = nn.Conv2d(nf + 4 * gc, nf, 3, 1, 1)
-            self.lrelu = nn.LeakyReLU(0.2, inplace=True)
-
-        def forward(self, x):
-            x1 = self.lrelu(self.conv1(x))
-            x2 = self.lrelu(self.conv2(torch.cat((x, x1), 1)))
-            x3 = self.lrelu(self.conv3(torch.cat((x, x1, x2), 1)))
-            x4 = self.lrelu(self.conv4(torch.cat((x, x1, x2, x3), 1)))
-            x5 = self.conv5(torch.cat((x, x1, x2, x3, x4), 1))
-            return x5 * 0.2 + x
-
-    class RRDB(nn.Module):
-        def __init__(self, nf, gc=32):
-            super().__init__()
-            self.rdb1, self.rdb2, self.rdb3 = (ResidualDenseBlock(nf, gc) for _ in range(3))
-
-        def forward(self, x):
-            return self.rdb3(self.rdb2(self.rdb1(x))) * 0.2 + x
-
-    class RRDBNet(nn.Module):
-        def __init__(self, in_ch=3, out_ch=3, nf=64, nb=23, gc=32):
-            super().__init__()
-            self.conv_first = nn.Conv2d(in_ch, nf, 3, 1, 1)
-            self.body = nn.Sequential(*[RRDB(nf, gc) for _ in range(nb)])
-            self.conv_body = nn.Conv2d(nf, nf, 3, 1, 1)
-            self.conv_up1 = nn.Conv2d(nf, nf, 3, 1, 1)
-            self.conv_up2 = nn.Conv2d(nf, nf, 3, 1, 1)
-            self.conv_hr = nn.Conv2d(nf, nf, 3, 1, 1)
-            self.conv_last = nn.Conv2d(nf, out_ch, 3, 1, 1)
-            self.lrelu = nn.LeakyReLU(0.2, inplace=True)
-
-        def forward(self, x):
-            feat = self.conv_first(x)
-            feat = feat + self.conv_body(self.body(feat))
-            feat = self.lrelu(self.conv_up1(F.interpolate(feat, scale_factor=2, mode="nearest")))
-            feat = self.lrelu(self.conv_up2(F.interpolate(feat, scale_factor=2, mode="nearest")))
-            return self.conv_last(self.lrelu(self.conv_hr(feat)))
-
-    return RRDBNet()
-
-
 @app.cls(
     gpu="A10G",
     image=image,
@@ -234,47 +171,27 @@ class Restorer:
         ckpt = pathlib.Path("/weights/RealESRGAN_x4plus.pth")
         if not ckpt.exists():
             ckpt.parent.mkdir(parents=True, exist_ok=True)
-            urllib.request.urlretrieve(RESTORE_URL, ckpt)
+            from esrgan import WEIGHTS_URL
+
+            urllib.request.urlretrieve(WEIGHTS_URL, ckpt)
             weights.commit()
 
-        sd = torch.load(ckpt, map_location="cpu", weights_only=True)
-        sd = sd.get("params_ema", sd.get("params", sd))
-        self.model = _rrdbnet()
-        self.model.load_state_dict(sd, strict=True)
-        self.model = self.model.to("cuda").eval()
+        from esrgan import build_rrdbnet, load_weights
+
+        self.model = load_weights(build_rrdbnet(), ckpt).to("cuda").eval()
         self.torch = torch
 
     @modal.method()
     def restore(self, image_bytes: bytes, tile: int = 384, pad: int = 24) -> bytes:
         """4x upscale with tiled inference. Returns PNG."""
-        import numpy as np
-        import torch
         from PIL import Image
 
+        from esrgan import restore_tiled
+
         im = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-        x = torch.from_numpy(np.asarray(im, dtype=np.float32) / 255.0)
-        x = x.permute(2, 0, 1).unsqueeze(0).to("cuda")
-        _, _, h, w = x.shape
-        out = torch.zeros((1, 3, h * 4, w * 4), device="cuda")
-
-        # Tiles overlap by `pad` and only their interiors are kept, so the
-        # seams that plain tiling produces never reach the output.
-        for top in range(0, h, tile):
-            for left in range(0, w, tile):
-                t0, l0 = max(top - pad, 0), max(left - pad, 0)
-                t1, l1 = min(top + tile + pad, h), min(left + tile + pad, w)
-                with torch.no_grad():
-                    patch = self.model(x[:, :, t0:t1, l0:l1]).clamp(0, 1)
-                ct, cl = (top - t0) * 4, (left - l0) * 4
-                ph = min(tile, h - top) * 4
-                pw = min(tile, w - left) * 4
-                out[:, :, top * 4 : top * 4 + ph, left * 4 : left * 4 + pw] = patch[
-                    :, :, ct : ct + ph, cl : cl + pw
-                ]
-
-        arr = (out[0].permute(1, 2, 0).cpu().numpy() * 255).round().astype("uint8")
+        out = restore_tiled(self.model, im, device="cuda", tile=tile, pad=pad)
         buf = io.BytesIO()
-        Image.fromarray(arr, "RGB").save(buf, format="PNG", optimize=True)
+        out.save(buf, format="PNG", optimize=True)
         return buf.getvalue()
 
     @modal.method()
