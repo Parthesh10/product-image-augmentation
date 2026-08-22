@@ -33,6 +33,24 @@ Next.js 15 catalogue site, migrated from a cloned boutique repo.
 - [x] **Mobile overflow fixed** (`1a09d71`) — `/catalogue` had a document
       scrollWidth of 1098px on a 390px viewport
 
+#### On the branch `catalogue-carousels-and-colours` — not merged, not pushed
+
+Four commits off `main`, written in a session that did not update either
+TASK.md. They typecheck and build clean (46 pages, 37 product routes) and all
+168 image references resolve to tracked files. Merging is an open decision.
+
+- [x] **Photos filed by category** (`93f61d4`) —
+      `public/products/<category>/<slug>/`. This is the layout §E.2 below
+      assumes, so the operator UI's filing step is now a file move rather than
+      a translation.
+- [x] **Colour selector** (`a1cad25`) — `ColorSelector.tsx`, plus
+      `COLOR_SWATCHES` / `THREAD_PALETTE` in `src/types/product.ts`. Swatches
+      only; it rewrites the WhatsApp deep link and shows no generated imagery.
+- [x] **Carousels** (`8f915bf`) on the catalogue and product pages
+- [x] **Docs** (`5905e80`) — `CLAUDE.md`, `README.md`, `docs/design.md`,
+      `docs/requirements.md`. Both TASK.md files were missed and have since
+      been brought up to date.
+
 ### Pending — storefront
 
 - [ ] **Choose the brand name.** `site.ts` says `'Brand Name TBD'`, url is
@@ -47,8 +65,10 @@ Next.js 15 catalogue site, migrated from a cloned boutique repo.
       vendor's "Item No. / Price" watermarks; 6 show customers' faces
 - [ ] Write the two launch-blocking pages: remote bangle sizing / delivery
       (R19) and returns policy (R20)
-- [ ] 2 commits are local-only; the rest were pushed by something on the
-      machine that is not me (see §C)
+- [ ] **Decide what happens to `catalogue-carousels-and-colours`** — merge to
+      `main`, or leave it as a branch. Nothing blocks the merge technically.
+- [ ] **Five commits are local-only and the branch has never been pushed.**
+      `origin/main` is still at `1a09d71` (see §C)
 
 ---
 
@@ -90,18 +110,38 @@ Run with `--backend local_cpu` (slow but no account needed):
 | Red chooda, 10 colourways (direct) | gold bands and kundan hold across all 10 |
 | Red chooda, full pipeline + 8 colourways | passes, ΔE2000 **1.42**, 8 previews written |
 | CIEDE2000 conformance | passes |
+| **Red bangle, flat_lay + `--restore always`** | **passes, ΔE2000 1.555**, 465s (restore ~360s of it) |
 
 ### Pending — pipeline
 
 - [ ] **`modal setup` + `modal deploy modal_app.py`.** Blocking everything
       cloud. I cannot run the OAuth flow. Until then only `--backend
       local_cpu` works, at 90–170 s an image instead of ~20 s.
-- [ ] **The restoration layer has never run.** Written and wired, imports
-      clean, but Real-ESRGAN has not executed once — neither on Modal (no
-      account) nor on CPU (would take many minutes a frame). The RRDBNet
-      definition loading the official `params_ema` checkpoint strictly is the
-      specific thing to verify first. Run:
-      `python -m imgaug.cli --path <file> --restore always --backend local_cpu`
+- [x] **The restoration layer has now run** (2026-08-22, `local_cpu`).
+      `build_rrdbnet()` loads the official `params_ema` checkpoint strictly and
+      cleanly — 702 tensors on both sides, 0 missing, 0 unexpected, 0 shape
+      mismatches. Output verified real, not the silent-failure mode: no NaN,
+      not all-black, full 256-level histogram, and the overlapped tiling leaves
+      no seams (gradient at the tile boundaries is *below* the frame average).
+      A 1280x853 source took ~360s on CPU; the full 9-stage run was 465s and
+      passed every gate at ΔE2000 1.555.
+
+      Two things the run turned up:
+
+      - **`WEIGHTS_SHA256` was wrong**, and nothing referenced it — the
+        constant was declared once and never used, so both download paths
+        fetched the weights unverified. The declared value shares a
+        45-character prefix with the real digest and then diverges, which is
+        what a hash written from memory looks like rather than a hash of a
+        different file. The checkpoint itself is genuine: two independent
+        downloads agree byte for byte at 67,040,989 bytes. Corrected, and
+        `fetch_weights()` in `esrgan.py` now actually enforces it for both
+        backends. Downloads also land on a `.part` file and rename only on
+        completion — the old `if not ckpt.exists()` treated an interrupted
+        download as finished.
+      - **Bangles auto-route to `bangle_stack`**, which is unbuilt M2b, so the
+        obvious command exits 0 having done nothing. Pass `--graph flat_lay`
+        explicitly. Worth knowing before batching the catalogue.
 - [x] ~~Colourways through the full pipeline~~ — verified. 9 stages, all
       gates pass, 8 previews written. See the table above.
 - [ ] Gradio UI has not been launched once — and is superseded by the
@@ -116,10 +156,19 @@ Run with `--backend local_cpu` (slow but no account needed):
 ### Known-wrong docs
 
 `README.md` and `docs/09-roadmap.md` said Business 1 "runs entirely on the
-current GTX 1650". It does not — see `docs/11-implementation.md` §11.1. The
-README has been corrected; **doc 09 has not been.**
+current GTX 1650". It does not — see `docs/11-implementation.md` §11.1.
 
-- [ ] Update `docs/09-roadmap.md` to merge Step 2 into Step 1
+- [x] **`docs/09-roadmap.md` corrected** (2026-08-22) — Step 2 merged into
+      Step 1, with the reason stated inline: M3 is a *prerequisite* of M2a,
+      not a follow-on, because matting cannot run locally at all. §9.3 now
+      says `dev` is an authoring and preview profile that runs every stage
+      except matting. The step *numbering* was deliberately left alone — Step 3
+      keeps its name so every other reference to it stays valid.
+- [x] **`docs/01-vision-and-scope.md` corrected** (2026-08-22) — the
+      jewellery/apparel comparison table carried the same disproved claim in
+      two rows ("Fully local" on `dev`, "Zero marginal cost on any profile").
+      This one was not on the known-wrong list; found by sweeping every doc for
+      the claim rather than trusting the list.
 - [ ] Docs 05, 06, 07, 08 were never written
 
 ---
@@ -142,6 +191,22 @@ Something on this machine pushes after commits — the reflog shows two
 `update by push` entries I did not run, and no git hook or Claude hook exists
 in the repo. Probably a VS Code Sync. Worth knowing, because it means commits
 reach GitHub without an explicit push.
+
+It has **not** pushed the recent work. As of 2026-08-22:
+
+```
+origin/main                        1a09d71
+main                               5ae621c   (1 ahead of origin/main)
+catalogue-carousels-and-colours    5905e80   (4 ahead of main, no upstream)
+```
+
+Working tree clean. Five commits exist only on this machine.
+
+**Before any push, re-check the photo hazard.** `public/products/_unsorted/`
+is gitignored and the 97 untriaged photos — including the ~20 carrying another
+vendor's watermarks and the 6 showing customers' faces — are untracked and stay
+that way. The 168 tracked files are the 84 curated photos plus thumbnails.
+Verified 2026-08-22; verify again if the ignore rules change.
 
 ---
 
