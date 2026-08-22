@@ -124,7 +124,7 @@ spending money.
 - **Does try-on handle an evening gown and a lehenga at all?** The two-piece structure
   and dupatta drape are the largest open unknown in the apparel line (A-2, FR-6.6a)
 - How slow is SDXL at 1024 px on a 16 GB card, versus Flux fp8?
-- Which candidate models are actually usable, feeding [doc 05](05-model-selection.md)
+- Which candidate models are actually usable, feeding doc 05 (not written)
 
 **Constraint:** evaluation only. No output from this milestone reaches the storefront -
 Kaggle's terms prohibit commercial use (S9.2). Test against sample garments, not
@@ -249,7 +249,7 @@ spend for this milestone should be a few dollars — it is ~20 images, once, eve
 - Identity lock applied *after* try-on, then verified (FR-5.6)
 - Gates: colour fidelity, structure retention, anatomy, identity (FR-8)
 
-**Blocked on:** the licensing question in [doc 08](08-licensing-and-compliance.md). Both
+**Blocked on:** the licensing question in doc 08 (not written). Both
 try-on and face identity are the categories where the strongest open-source models are
 research-only. **Resolve this before building M5, not after** — no amount of engineering
 undoes a model you cannot ship.

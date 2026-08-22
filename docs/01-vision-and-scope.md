@@ -50,7 +50,7 @@ misrepresent the product, and it must be disclosed where required.
 - **Licensing is binding, not academic.** Output published on a storefront selling
   products is unambiguously commercial use. Models licensed for research only are
   unusable, regardless of quality. This is now a confirmed constraint, not a hypothetical
-  ([doc 08](08-licensing-and-compliance.md)).
+  (doc 08, not written).
 - **Product truth is a commercial requirement.** A customer orders what they see. Colour
   drift (NFR-Q2) and jewellery scale error (NFR-Q10) cause returns, disputes and lost
   trust — they are not cosmetic defects.
@@ -103,7 +103,7 @@ Explicitly out of scope. Listing these prevents scope creep later.
   The pipeline reads a folder and writes a folder.
 - **Real human likenesses.** The system will not be built to reproduce the face of an
   identifiable real person other than one the operator has documented rights to use.
-  See [Licensing & Compliance](08-licensing-and-compliance.md).
+  See *Licensing & Compliance* (doc 08, not written).
 - **Multi-user SaaS.** Single-operator, single-machine, local application. No accounts,
   no tenancy, no network exposure beyond localhost.
 - **Training foundation models from scratch.** Fine-tuning small adapters (LoRA) is in
@@ -190,7 +190,7 @@ independently supported by three arguments:
 2. **It sidesteps the licensing problem, and that is hardware-independent.** It needs no
    garment try-on model and no face identity model — precisely the two categories where
    the strongest open-source options forbid commercial use
-   ([doc 08](08-licensing-and-compliance.md)). No GPU purchase and no cloud spend changes
+   (doc 08, not written). No GPU purchase and no cloud spend changes
    a licence.
 3. **It is deterministic**, so it exercises the shared spine — ingest, matting,
    background, relight, refine, export — without generative uncertainty. Spine bugs stay
@@ -259,9 +259,9 @@ These are assumptions, not verified facts. Each one, if wrong, changes the plan.
 |---|---|---|
 | 4 GB VRAM cannot host try-on or identity models | Apparel line unrunnable locally on profile `dev` | Declared hardware profiles (AD-9) plus a remote backend running the identical workflow definition. Resolved entirely by a 16 GB GPU; no code change required |
 | Hardware assumptions leak into stage logic, so an upgrade doesn't deliver its benefit | Money spent on a GPU that the pipeline can't exploit | NFR-H1a: profiles supply resolution, precision, offload and residency settings; stages never hardcode them |
-| Attractive models carry non-commercial licences | Legal exposure if output is sold | Licence tier recorded per model and enforced in config; see [doc 08](08-licensing-and-compliance.md) |
+| Attractive models carry non-commercial licences | Legal exposure if output is sold | Licence tier recorded per model and enforced in config; see doc 08 (not written) |
 | Diffusion alters product colour or print | Output is commercially useless — the customer receives a different item | Hard colour-fidelity gate; product pixels composited back over generated regions rather than regenerated |
-| "Indian aesthetic" collapses into cliché (always a marigold-and-marble courtyard) | Catalogue looks repetitive | Structured aesthetic taxonomy with regional and modern registers; variation enforced at the preset level — see [doc 06](06-aesthetic-spec.md) |
+| "Indian aesthetic" collapses into cliché (always a marigold-and-marble courtyard) | Catalogue looks repetitive | Structured aesthetic taxonomy with regional and modern registers; variation enforced at the preset level — see doc 06 (not written) |
 | Generated faces drift between images | Catalogue looks like different models | Identity adapter + fixed seed + stored identity embedding, verified by similarity gate |
 | Generated hands are malformed — and bangles and rings both require a hand in frame | Unusable jewellery output, or a six-fingered hero image | Curated plate library: generate ~20 hands once, vet each by hand, reuse forever. An unapproved plate cannot reach production (FR-6J.1.4) |
 | Jewellery composited at the wrong scale | Misrepresents the product; undetectable until the parcel arrives | Physical dimensions required per product, real-world scale reference per plate, hard ±5% gate (NFR-Q10) |

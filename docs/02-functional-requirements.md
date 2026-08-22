@@ -59,7 +59,7 @@ INGEST → SEGMENT → MATTE┤
 | ID | Priority | Requirement |
 |---|---|---|
 | FR-3.1 | M | Generate a background image from a selected **aesthetic preset**, at or above the resolution of the composited output. |
-| FR-3.2 | M | Ship a curated preset library covering the registers defined in [doc 06](06-aesthetic-spec.md) — architectural, textile, natural, ceremonial, and modern-minimal Indian. Minimum 12 presets at Phase 1. |
+| FR-3.2 | M | Ship a curated preset library covering the registers defined in doc 06 (not written) — architectural, textile, natural, ceremonial, and modern-minimal Indian. Minimum 12 presets at Phase 1. |
 | FR-3.3 | M | Let the operator override or extend the preset with free-text prompt additions, without editing config files. |
 | FR-3.4 | M | Constrain background *composition* so the subject region stays clean: no competing focal object, no horizon line cutting the subject, adequate negative space behind the product. |
 | FR-3.5 | M | Generate at a chosen aspect ratio from a fixed set (1:1, 4:5, 3:4, 9:16, 16:9) matching common marketplace and social requirements. |
@@ -203,7 +203,7 @@ This is the stage that separates a believable image from a sticker.
 | FR-7.4 | M | Export **marketplace presets** — named output profiles with fixed dimensions, aspect ratio, background rule and file-size cap, so one render produces every required variant. |
 | FR-7.5 | M | Write outputs to a structured, dated folder alongside the job manifest ([doc 07](07-data-model.md)). |
 | FR-7.6 | S | Embed C2PA content credentials marking the image as AI-generated. |
-| FR-7.7 | S | Optionally burn in or attach an AI-disclosure label per [doc 08](08-licensing-and-compliance.md). |
+| FR-7.7 | S | Optionally burn in or attach an AI-disclosure label per doc 08 (not written). |
 | FR-7.8 | C | Batch-export a contact sheet for review. |
 
 ## FR-8 — Quality gates

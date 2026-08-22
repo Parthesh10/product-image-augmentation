@@ -795,7 +795,7 @@ product dimensions (bangle inner Ø / chain length / ring size — operator-ente
 | Env management | `uv` or Conda | CUDA/PyTorch pinning per NFR-M3 |
 | Testing | pytest + golden-image fixtures | Regression on a fixed test set |
 
-Specific model choices are in [doc 05](05-model-selection.md).
+Specific model choices are in doc 05 (not written).
 
 > 📚 **Teaching point — why Python 3.11 and pinned CUDA specifically**
 >
@@ -832,7 +832,7 @@ The deciding factor is AD-6. RunPod executes *your* image with *your* models and
 workflow JSON, so local and remote are the same implementation on different hardware —
 not two implementations that drift. Billing is per-second, and you retain control over
 which model licences run, which matters given the constraints in
-[doc 08](08-licensing-and-compliance.md).
+doc 08 (not written).
 
 Rejected alternatives, recorded so the decision can be revisited rather than re-argued:
 

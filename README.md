@@ -49,13 +49,17 @@ about images. See [Vision & Scope §1.1a](docs/01-vision-and-scope.md).
 | 02 | [Functional Requirements](docs/02-functional-requirements.md) | Numbered FRs for every pipeline stage |
 | 03 | [Non-Functional Requirements](docs/03-non-functional-requirements.md) | Performance, VRAM budgets, quality gates, reliability |
 | 04 | [Architecture](docs/04-architecture.md) | Component design, data flow, execution backends |
-| 05 | [Model & Repository Selection](docs/05-model-selection.md) | Candidate open-source models, VRAM, licences, verdicts |
-| 11 | [Implementation](docs/11-implementation.md) | What was built, and the hardware assumption it overturned |
-| 06 | [Aesthetic Specification](docs/06-aesthetic-spec.md) | Indian-aesthetic background taxonomy and prompt library |
-| 07 | [Data Model](docs/07-data-model.md) | Folder layout, job manifest schema, metadata |
-| 08 | [Licensing & Compliance](docs/08-licensing-and-compliance.md) | Model licences, AI-disclosure rules, provenance |
+| 05 | *Model & Repository Selection* | **Not written.** Candidate models, VRAM, licences. Partly overtaken — the models actually chosen are recorded in doc 11 |
+| 06 | *Aesthetic Specification* | **Not written.** The nine shipped backdrops are defined in `src/imgaug/backgrounds.py` |
+| 07 | [Data Model](docs/07-data-model.md) | Folder layout, `index.json`, `manifest.json`, the caches, and what is deliberately not in git |
+| 08 | *Licensing & Compliance* | **Not written.** Dropped from blocking to background when the apparel line was paused — Business 1 needs no try-on or identity model |
 | 09 | [Roadmap](docs/09-roadmap.md) | Milestones with acceptance criteria |
 | 10 | [Input Image Assessment](docs/10-input-image-assessment.md) | What the real sample photos are, and the corrections they force |
+| 11 | [Implementation](docs/11-implementation.md) | What was built, and the hardware assumption it overturned |
+
+Docs 05, 06 and 08 are listed because other documents reference them by number
+and a gap in the sequence reads as a mistake. They are unwritten, not missing:
+the links are removed rather than left pointing at files that do not exist.
 
 ---
 

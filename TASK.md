@@ -34,7 +34,7 @@ all, and pretending otherwise is how they stay open for months.
 | 9 | **P2** | Batch the whole catalogue and wire outputs into the storefront | Me | Depends on 1, 4, 5 |
 | 10 | **P2** | Diffusion backgrounds for the decor line | Me | `DiffusionBackground` is the seam and raises today |
 | 11 | **P3** | Choose the brand name | **You** | Storefront launch. Three places change together |
-| 12 | **P3** | Docs 05, 06, 07, 08 — never written | Me | Nothing |
+| 12 | **P3** | Docs 05, 06, 08 — never written | Me | Nothing. **Doc 07 is now written**; 05/06/08 unlinked so no reference points at a missing file |
 
 ### Storefront, separately
 
@@ -233,7 +233,15 @@ current GTX 1650". It does not — see `docs/11-implementation.md` §11.1.
       two rows ("Fully local" on `dev`, "Zero marginal cost on any profile").
       This one was not on the known-wrong list; found by sweeping every doc for
       the claim rather than trusting the list.
-- [ ] Docs 05, 06, 07, 08 were never written
+- [x] **Doc 07 (Data Model) written** (2026-08-23) — the four stores and how
+      badly each is to lose, `index.json`, `manifest.json` and the `is_preview`
+      flag, the two caches, and what is deliberately not in git. It documents
+      shipped code rather than intent, which is why it could be written now and
+      05/06/08 still cannot.
+- [ ] Docs 05, 06, 08 were never written. **The links to them are gone** —
+      README lists them as unwritten, and the 11 cross-references in docs 01,
+      02, 04 and 09 are plain text now, so nothing points at a file that does
+      not exist.
 
 ---
 
