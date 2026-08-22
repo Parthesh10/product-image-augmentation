@@ -170,9 +170,11 @@ $env:PYTHONPATH="src"
 .venv\Scripts\python.exe -m imgaug.cli --path "Business 1 Photos\Bangles\<file>.jpeg" `
     --graph flat_lay --backend local_cpu
 
-.venv\Scripts\python.exe tests\test_maskedit.py          # 10 tests
-.venv\Scripts\python.exe tests\test_library.py           # 10 tests
-.venv\Scripts\python.exe tests\test_color.py
+# The whole suite: 8 files, 61 tests, about a minute
+.venv\Scripts\python.exe tests\run_all.py
+
+# Or any one file on its own - each is directly runnable
+.venv\Scripts\python.exe tests\test_maskedit.py
 ```
 
 ### The photo library
