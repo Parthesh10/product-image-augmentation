@@ -140,9 +140,17 @@ $env:PYTHONPATH="src"
 .venv\Scripts\python.exe -m imgaug.ui
 ```
 
-Ctrl+C in the terminal stops it. The UI has two tabs: **Run the pipeline**, and
-**Correct a matte** (FR-2.5 — the brush, for the ~1 image in 10 the model gets
-wrong). Pick `local_cpu` as the backend until `modal setup` has been run.
+Ctrl+C in the terminal stops it. Three tabs:
+
+- **Operator** — the working loop. Pick an unprocessed photograph, generate a
+  set of candidates, compare them against their gate results, choose one and
+  file it into a category, or reject it with a reason. Queue labels flag the
+  photographs that are too small to render before you wait for one.
+- **Correct a matte** — the FR-2.5 brush, for the ~1 image in 10 the model
+  gets wrong. Green adds to the matte, red erases.
+- **Run one (advanced)** — a single graph run with every intermediate shown.
+
+Pick `local_cpu` as the backend until `modal setup` has been run.
 
 Everything else:
 

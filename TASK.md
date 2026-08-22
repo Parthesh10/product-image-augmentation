@@ -25,9 +25,9 @@ all, and pretending otherwise is how they stay open for months.
 | 1 | **P0** | `modal setup` + `modal deploy modal_app.py` | **You** — OAuth, I cannot run it | A batch over 180 photographs. Not the retry loop any more (see §E.4) |
 | 2 | **P0** | Send the phone originals as **Document**, not Photo | **You** | **37 of 180 photographs are unusable without this** — measured, see §F. No longer a "free win"; it is a blocker |
 | 3 | ~~P0~~ | ~~R1 — a source of variation~~ **DONE 2026-08-23** | Me | `variations.py` + `candidates.py`. A set of 4 renders on one matte |
-| 4 | **P0** | Operator UI: pick → generate a set → compare → choose → file | Me | The §E deliverable. Everything it depends on now exists |
+| 4 | ~~P0~~ | ~~Operator UI: pick → generate → compare → choose → file~~ **DONE 2026-08-23** | Me | `operator_ui.py`, the "Operator" tab. R4 and R5 landed with it |
 | 5 | **P1** | Triage the 180 photographs: ~20 watermarked, 6 with faces | **You** decide, me to assist | Publishing anything new. I can flag candidates; the call is yours |
-| 6 | **P1** | R4 — show "mock on a model" disabled *with its reason* | Me | Stops the question being asked repeatedly |
+| 6 | ~~P1~~ | ~~R4 — "mock on a model" disabled with its reason~~ **DONE** | Me | Shipped inside the operator tab, with Diffusion backdrop alongside it |
 | 7 | **P1** | R7 — `sync.py`, the explicit one-way copy into the storefront | Me | Wiring outputs into the site |
 | 8 | **P2** | M2b bangle stacks — forearm landmarks, occlusion, stack order | Me | Gated on a wrist plate library that does not exist. Largest family |
 | 9 | **P2** | Batch the whole catalogue and wire outputs into the storefront | Me | Depends on 1, 4, 5 |
@@ -44,8 +44,10 @@ all, and pretending otherwise is how they stay open for months.
 | S3 | **P1** | Launch-blocking pages: bangle sizing / delivery (R19), returns (R20) | Me, needs your policy |
 | S4 | **P2** | Rewrite the About page in the family's own words | **You** |
 
-**Working order for me right now: 3 → 4 → 6 → 7.** Items 1, 2, 5 and 11 are
-yours and nothing I do can substitute for them.
+**Done this session: 3, 4, 6.** Next for me: **7** (`sync.py`), then a
+resolution-aware assist for 5. Items 1, 2, 5 and 11 are yours and nothing I do
+can substitute for them — and item 2 is now measurably blocking 37 photographs
+(§F), not merely improving them.
 
 ---
 
@@ -502,9 +504,24 @@ eventually say *why* a photograph was rejected.
       a blur of `0.018 * min(w,h)`; `backgrounds.render()` already takes a
       seed. Lifting those into a `Variation` that rides on `ctx.extra`, with
       defaults identical to today's constants, is the next piece.
-- [ ] The operator UI proper: pick from `incoming/`, generate a variation set
-      of 3–4, compare, choose, file. The library and the matte cache are its
-      two dependencies and both now exist.
+- [x] **The operator UI** (`operator_ui.py`, the "Operator" tab). Pick from
+      the queue, generate a set, compare against a gate table, choose one,
+      name it, file it into a category — or reject it with a reason. Verified
+      end to end: filing copied the renders into
+      `approved/<category>/<slug>/selected/`, wrote provenance to
+      `manifest.json`, dropped the queue from 180 to 179, and left the
+      original in `incoming/` untouched.
+
+      The queue labels carry the resolution, so the 37 photographs that cannot
+      render are marked `[TOO SMALL 502px]` *before* the operator waits four
+      minutes to find out. Selecting one explains why, and that restoration
+      cannot help.
+
+      **R5** — operations are the spine with switches on the optional stages,
+      not a checklist that would invite invalid combinations. **R4** — "Mock on
+      a model" and "Diffusion backdrop" are visible, disabled, and say why.
+      **R7** — filing writes only into `library/approved/`; nothing reaches
+      the storefront.
 - [ ] **R4** — show "mock on a model" disabled with its reason, not hidden.
 - [ ] **R7** — `sync.py`, the separate explicit copy into the storefront.
 

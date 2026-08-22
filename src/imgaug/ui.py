@@ -16,7 +16,9 @@ from pathlib import Path
 import gradio as gr
 from PIL import Image
 
-from . import backgrounds, maskedit_ui, stages, theme  # noqa: F401 — importing registers the stages
+from . import (  # noqa: F401 — importing stages registers them
+    backgrounds, maskedit_ui, operator_ui, stages, theme,
+)
 from .backends import available, get_backend
 from .config import (
     FAMILY_DEFAULTS,
@@ -204,10 +206,12 @@ def build() -> gr.Blocks:
             "Matting is the only stage that needs a GPU; everything else runs here."
         )
         with gr.Tabs():
-            with gr.Tab("Run the pipeline"):
-                build_pipeline_tab(srcs)
+            with gr.Tab("Operator"):
+                operator_ui.build_tab()
             with gr.Tab("Correct a matte"):
                 maskedit_ui.build_tab(srcs)
+            with gr.Tab("Run one (advanced)"):
+                build_pipeline_tab(srcs)
     return demo
 
 
