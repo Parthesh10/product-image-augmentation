@@ -8,9 +8,19 @@ four months out, so **nothing may block on it.**
 
 | Step | Compute | Delivers | Timing |
 |---|---|---|---|
-| **Step 1** | Current machine only (profile `dev`) | **Business 1 complete** — flower sets and Diwali decor (M2a), then bangle stacks (M2b) | Start now |
-| **Step 2** | Paid cloud (profile `cloud`) | Wrist plate creation for M2b. Apparel deferred | Once M2a ships |
+| **Step 1** | Local (`dev`) **+ paid cloud (`cloud`)** | **Business 1 complete** — flower sets and Diwali decor (M2a), then bangle stacks (M2b). Includes the remote backend (M3) and wrist plates (M4) | Start now |
 | **Step 3** | Upgraded desktop (profile `ref`) | Nothing new. Everything already built now runs locally, faster and free | ~3–4 months out |
+
+> **Correction, 2026-08-22 — Step 2 has been merged into Step 1.** This
+> document previously said Business 1 ran "entirely on the current GTX 1650",
+> with cloud as burst capacity to reach for once M2a shipped. Measured on the
+> card, it does not: BiRefNet fp32 at 1024 px exhausts the 4 GB, and fp16 fits
+> but returns an all-NaN alpha, because the Swin backbone overflows in half
+> precision and Turing (`sm_75`) has no usable bf16 path. Matting is the first
+> stage of the shared spine and nothing can skip it, so **cloud is the only
+> path to first output, not burst capacity.** The numbers are in
+> `docs/11-implementation.md` §11.1. The step numbering is left alone — Step 3
+> keeps its name so every other reference to it stays valid.
 
 > **Priority as of 2026-08-21:** Business 1 (bangles, flower jewellery, Diwali decor) is
 > prioritised. Business 2 (apparel — gowns and lehengas) is **deprioritised and paused**.
@@ -91,8 +101,14 @@ decision.
 
 ## 9.3 Step 1 — Local (profile `dev`)
 
-Everything here runs on the current GTX 1650. **Step 1 ends with a shippable product for
-the jewellery business.**
+**Step 1 ends with a shippable product for the jewellery business.**
+
+Everything here runs on the current GTX 1650 **except matting**, which needs a
+≥16 GB device and therefore runs on `cloud` (§11.1). Treat `dev` as an
+authoring and preview profile: ingest, restore, background, relight,
+composite, gates, export and colourways all run on it at full speed, and only
+the one billable call leaves the machine. The former Step 2 milestones M3 and
+M4 are part of this step and are listed under §9.4.
 
 ### ME — Profile `ref` evaluation *(free compute, deprioritised)*
 **Paused along with the apparel line.** Its questions are all about garment try-on, which
@@ -192,7 +208,10 @@ output (NFR-Q12). **Step 1 complete — Business 1 fully shippable.**
 
 ---
 
-## 9.4 Step 2 — Cloud (profile `cloud`)
+## 9.4 Step 1, continued — Cloud (profile `cloud`)
+
+*Formerly "Step 2". Merged into Step 1 on 2026-08-22 — M3 is a prerequisite of
+M2a, not a follow-on from it, because matting cannot run locally at all.*
 
 ### M3 — Remote backend
 - RunPod serverless endpoint running the same ComfyUI container image (AD-6)
@@ -237,7 +256,7 @@ undoes a model you cannot ship.
 
 **Acceptance:** a gown and a lehenga each render on a consistent model identity. Print
 retention ≥ 0.80 (NFR-Q3), identity similarity above threshold (NFR-Q4), zero anatomy
-failures (NFR-Q5). **Step 2 complete.**
+failures (NFR-Q5). **Cloud work complete.**
 
 ---
 
@@ -275,10 +294,11 @@ Not part of the three steps. Sequenced after them, and only if the earlier work 
 
 ## 9.7 Sequencing rules
 
-Four rules that keep the three steps from collapsing into each other:
+Four rules that keep the steps from collapsing into each other:
 
 1. **Never block Step 1 on Step 3.** The upgrade is months away and may slip. Anything
-   built for `dev` must be genuinely useful on `dev`.
+   built for `dev` must be genuinely useful on `dev` — with the one measured exception
+   that matting is not among the things `dev` can do (§9.1).
 2. **Never build a `dev` workaround into stage logic.** CPU offload, reduced resolution
    and model substitution are profile settings (NFR-H1a). This is what makes Step 3 a
    validation milestone rather than a rewrite.

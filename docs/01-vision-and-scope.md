@@ -158,9 +158,17 @@ never combined in one photograph (FR-1.6a).
 | Products | Bangles, necklaces, earrings, rings | Evening gowns, lehengas / langas |
 | Subject shown | Body part only — hand, wrist, neck, ear, finger | Full or three-quarter human model |
 | Method | Deterministic compositing of the real product | Generative try-on |
-| Compute on `dev` (4 GB, today) | **Fully local** | Cloud required |
+| Compute on `dev` (4 GB, today) | **All stages local except matting** — see the note below | Cloud required |
 | Compute on `ref` (16 GB, after upgrade) | Fully local, ~3× faster | **Fully local** |
-| Marginal cost per image | Zero on any profile | Cloud cost on `dev`, zero on `ref` |
+| Marginal cost per image | One matting call on `dev`, zero on `ref` | Cloud cost on `dev`, zero on `ref` |
+
+> **Corrected 2026-08-22.** This table previously read "Fully local" and "Zero
+> on any profile" for the jewellery line. Measured on the card, matting does
+> not run on 4 GB: BiRefNet fp32 at 1024 px runs out of memory, and fp16 fits
+> but returns an all-NaN alpha — silently, since NaN cast to `uint8` is a
+> black mask. Turing has no usable bf16. Every other stage does run locally at
+> full speed, so the correction is one stage wide, but that stage is the first
+> in the spine and nothing can skip it. `docs/11-implementation.md` §11.1.
 | Blocking licence risk | Low | High — the best try-on and identity models are research-only |
 
 ### Sequencing — decided
