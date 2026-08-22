@@ -124,8 +124,12 @@ TASK.md. They typecheck and build clean (46 pages, 37 product routes) and all
       weights on a Volume
 - [x] **local_cpu backend** — BiRefNet on CPU in a separate interpreter, so
       the pipeline can be exercised with no account and no spend
-- [x] **Procedural backdrop library** (`backgrounds.py`) — 9 presets, linear
-      light, deterministic
+- [x] **Procedural backdrop library** (`backgrounds.py`) — **13 presets**,
+      linear light, deterministic. FR-3.2 asks for 12 at Phase 1; it was 9
+      until 2026-08-23. The four added fill registers the first nine missed —
+      wood, ceremonial green, a warm pale for the peach and blush pieces, and
+      a textile backdrop for decor, which had four architectural presets and
+      nothing else
 - [x] **CIEDE2000 colour gate** (`color.py`) — agrees with scikit-image to
       1e-14 over 20k random pairs; `tests/test_color.py`
 - [x] **Budget-aware relighting** — solves for its own strength against the ΔE

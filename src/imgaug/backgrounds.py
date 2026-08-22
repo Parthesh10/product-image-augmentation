@@ -104,6 +104,45 @@ PRESETS: dict[str, Preset] = {
         "indigo_doorway", "doorway", "#DCD9CE", "#2C3E57", vignette=0.30,
         graphs=("decor",),
     ),
+    # --- FR-3.2 asks for 12 at Phase 1. These four close the gap, and each
+    # fills a register the first nine did not cover rather than adding another
+    # cream.
+    #
+    # Keep them light unless there is a reason not to. `relight` solves its
+    # strength against the ΔE budget, so a dark backdrop is not free — a Shubh
+    # Labh hanging on teak_doorway can only afford about half the correction it
+    # wants, and the run says so in its warnings. Dark presets earn their place;
+    # they do not come along for free.
+    "walnut_table": Preset(
+        # Natural register. A warm wood surface is the most common real
+        # jewellery flat-lay there is, and the library had no wood at all.
+        "walnut_table", "surface", "#C99A6E", "#6E4A2E",
+        falloff=1.25, vignette=0.24, grain=0.010,
+        graphs=("flat_lay", "bangle_stack"),
+    ),
+    "banana_leaf": Preset(
+        # Ceremonial register. Deep green reads as festival and puja across
+        # most of India, and it is the one strong colour that does not fight
+        # the reds and marigolds these pieces are actually made in.
+        "banana_leaf", "surface", "#6D9B4E", "#31502A",
+        falloff=1.22, vignette=0.26, grain=0.009,
+        graphs=("flat_lay",),
+    ),
+    "rose_quartz": Preset(
+        # Modern-minimal, warm. The peach, blush and rose products had only
+        # cream or grey to sit on, and cream flattens them.
+        "rose_quartz", "surface", "#F2DCD8", "#CBA9A6",
+        vignette=0.20, grain=0.008,
+        graphs=("flat_lay", "bangle_stack"),
+    ),
+    "mustard_cloth": Preset(
+        # Textile register for decor, which was four architectural presets and
+        # nothing else. A toran photographed against cloth rather than a wall
+        # is a different product shot, not the same one recoloured.
+        "mustard_cloth", "wall", "#E0B356", "#8A6520",
+        falloff=1.25, vignette=0.28, grain=0.015,
+        graphs=("decor",),
+    ),
 }
 
 
