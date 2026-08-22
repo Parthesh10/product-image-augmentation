@@ -420,14 +420,13 @@ wiped and 850 MB re-downloads each time (`docs/09-roadmap.md` §9.2).
 work/<job_id>/
   01-ingest-source.png
   02-ingest-meta.json
-  03-matte-alpha-raw.png
-  04-matte-product-decontaminated.png
-  05-background-<preset>.png
-  06-relight-lit-<material>.png
-  07-composite-alpha-refined.png
-  08-composite-result.png
-  09-export-written.json
-  10-colourways-previews.json
+  03-restore-x4-<w>x<h>.png        ← only when restore ran
+  04-matte-alpha-raw.png
+  05-matte-product-decontaminated.png
+  06-background-<preset>.png
+  07-relight-lit-<material>.png
+  08-composite-alpha-refined.png
+  09-composite-result.png
   manifest.json          ← stages, timings, gates, warnings, outputs
 
 output/
@@ -439,23 +438,106 @@ output/
 Every intermediate is written and recorded. `manifest.json` is the record of
 what was done — enough to reproduce a run or to argue with its result.
 
+`work/` is scratch: every file in it is a pure function of a source
+photograph and a job config. The stores that are *not* regenerable — the
+library, the index of decisions, and the hand-corrected mattes — are
+documented in **[doc 07](docs/07-data-model.md)**, which is organised around
+how badly each one is to lose.
+
 ---
 
 ## 9. Where the diagrams and the code will drift first
 
-Honest list, so this document ages visibly rather than quietly:
+Honest list, so this document ages visibly rather than quietly.
+
+**Closed since this list was written (2026-08-22 → 23):**
+
+- ~~`restore` has never executed.~~ It has. `build_rrdbnet()` loads the
+  official `params_ema` checkpoint strictly — 702 tensors both sides, nothing
+  missing. The digest constant guarding it was wrong and is fixed.
+- ~~FR-2.5 manual mask correction is absent.~~ Built; see §10.
+- ~~`docs/09-roadmap.md` still says the line runs on the GTX 1650.~~ Corrected,
+  along with doc 01, which carried the same claim and was not on the list.
+
+**Still open:**
 
 - **`bangle_stack` is an empty list** in `graphs.py`. §3 shows one graph
   shape; when M2b lands it will need forearm-axis placement, per-bangle
-  occlusion and stack ordering, and §3 stops being complete.
-- **`restore` has never executed.** It is drawn in §3 and §7 and it imports
-  clean, but Real-ESRGAN has not run once on either backend. The specific
-  unverified claim is that `build_rrdbnet()` loads the official `params_ema`
-  checkpoint strictly.
+  occlusion and stack ordering, and §3 stops being complete. The operator UI
+  shows this option disabled with that reason rather than hiding it.
 - **`DiffusionBackground` is a seam that raises.** §3's `background` stage is
-  procedural only today.
-- **FR-2.5 manual mask correction is absent.** M1 called it "the escape hatch
-  that makes the pipeline usable in production" and it is not in any diagram
-  here, because it does not exist.
-- **`docs/09-roadmap.md` still says the line runs on the GTX 1650.** §1 says
-  otherwise and §1 is right.
+  procedural only today — nine presets, all deterministic.
+- **§2's class diagram predates the operator layer.** It shows the pipeline
+  spine and nothing in §10, so the two must be read together until it is
+  redrawn.
+
+---
+
+## 10. The operator layer
+
+Everything above is the pipeline: photograph in, composited image out. This is
+the layer that makes it usable by a person — choose a photograph, produce a
+few options, compare them, file the winner. It was added on 2026-08-23 and is
+not in §2's class diagram.
+
+```mermaid
+flowchart TD
+    subgraph store["Library — library/"]
+        INC["incoming/<br/>flat, immutable"]
+        IDX["index.json<br/>the state"]
+        APP["approved/&lt;category&gt;/&lt;slug&gt;/"]
+        CAND["candidates/&lt;sha8&gt;/run-NN/"]
+    end
+
+    subgraph ui["Operator UI — one localhost page"]
+        OP["Operator tab<br/>operator_ui.py"]
+        MASK["Correct a matte<br/>maskedit_ui.py"]
+        ADV["Run one, advanced<br/>ui.py"]
+    end
+
+    subgraph engine["Generation"]
+        VAR["variations.py<br/>backdrop, seed, placement, shadow"]
+        GEN["candidates.py<br/>N renders, ONE matte"]
+        PIPE["The spine<br/>stages.py"]
+    end
+
+    subgraph cache["~/.cache/imgaug"]
+        AL["alpha/&lt;key&gt;.png"]
+        ALC["alpha/&lt;key&gt;.corrected.png<br/>always wins"]
+    end
+
+    INC --> OP
+    IDX <--> OP
+    OP --> VAR --> GEN --> PIPE
+    PIPE --> CAND --> OP
+    OP -->|approve| APP
+    OP -->|reject with a reason| IDX
+
+    PIPE <-->|matte, once per photograph| AL
+    MASK --> ALC
+    ALC -.->|shadows the model's| AL
+
+    APP --> SYNC["sync.py<br/>reports unless --apply"]
+    SYNC --> OUT["sync-outbox/ + groups-proposal.json"]
+    OUT -.->|two npm commands, run by a person| STORE["jwelery-business"]
+
+    TRI["triage.py<br/>contact sheet"] --> IDX
+```
+
+**Three things this diagram is making a point about.**
+
+*The matte is paid once per photograph, not once per render.* `candidates.py`
+runs the whole spine N times, but `alphacache` keys on the source pixels, so a
+set of four costs one call to the only billable stage. Measured: 124.8 s for
+the first candidate, 59–65 s for each of the next three. That is what makes
+"generate another four" a reasonable thing for an operator to click.
+
+*The corrected matte shadows the model's, permanently.* A hand-correction is
+the one artifact in the cache that is not derived, and an automatic re-run
+will not overwrite it. A run that used one says so in its warnings rather than
+using it silently.
+
+*The dotted arrow into the storefront is dotted on purpose.* Nothing in this
+repository writes into `jwelery-business/`. `sync.py` stages into an outbox on
+our side of the line and prints two npm commands; a person runs them. A
+half-finished experiment cannot reach a deploy by accident.
