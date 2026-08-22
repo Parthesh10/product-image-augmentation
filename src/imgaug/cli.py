@@ -114,7 +114,27 @@ def main(argv: list[str] | None = None) -> int:
         help="ignore the cached alpha and pay for the matte again",
     )
     ap.add_argument("--list-colourways", action="store_true")
+    ap.add_argument(
+        "--clean-work",
+        nargs="?",
+        type=int,
+        const=10,
+        metavar="KEEP",
+        help="delete old work/ job directories, keeping the KEEP most recent "
+             "(default 10). work/ is scratch — everything in it is regenerable",
+    )
+    ap.add_argument("--dry-run", action="store_true", help="with --clean-work, report only")
     a = ap.parse_args(argv)
+
+    if a.clean_work is not None:
+        from .pipeline import clean_work, work_usage
+        n, total = work_usage()
+        print(f"  work/: {n} job directories, {total / 1e6:.0f} MB")
+        r = clean_work(a.clean_work, dry_run=a.dry_run)
+        verb = "would remove" if a.dry_run else "removed"
+        print(f"  {verb} {r['removed']}, kept {r['kept']}, "
+              f"{'would free' if a.dry_run else 'freed'} {r['freed_bytes'] / 1e6:.0f} MB")
+        return 0
 
     if a.list_colourways:
         for c in recolour.PALETTE:

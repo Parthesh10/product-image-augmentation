@@ -38,7 +38,7 @@ all, and pretending otherwise is how they stay open for months.
 | 13 | ~~P3~~ | ~~FR-3.2: 12 backdrop presets minimum~~ **DONE 2026-08-23** | Me | Was 9, now 13. Four new registers: wood, ceremonial green, warm pale, decor textile |
 | 14 | ~~P3~~ | ~~Doc 07 Data Model; ARCHITECTURE §10; one test command~~ **DONE** | Me | 61 tests across 8 files run by `tests/run_all.py` |
 | 15 | ~~P3~~ | ~~ARCHITECTURE §2's class diagram predates the operator layer~~ **DONE** | Me | §2b added for `Photo`, `Variation`, `Candidate`, `Screened`. Kept separate because the spine and the operator layer share no types |
-| 16 | **P3** | `work/` grows without bound | Me | Scratch, so harmless, but a `--clean` would save asking |
+| 16 | ~~P3~~ | ~~`work/` grows without bound~~ **DONE** | Me | `--clean-work [KEEP]`, keeps the most recent. Was 955 MB across 141 job dirs this session alone |
 
 ### Storefront, separately
 

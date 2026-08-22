@@ -173,6 +173,11 @@ $env:PYTHONPATH="src"
 # The whole suite: 8 files, 61 tests, about a minute
 .venv\Scripts\python.exe tests\run_all.py
 
+# work/ keeps every intermediate of every run and grows fast -
+# a variation set of four writes four job directories at a time
+.venv\Scripts\python.exe -m imgaug.cli --clean-work --dry-run
+.venv\Scripts\python.exe -m imgaug.cli --clean-work 10
+
 # Or any one file on its own - each is directly runnable
 .venv\Scripts\python.exe tests\test_maskedit.py
 ```

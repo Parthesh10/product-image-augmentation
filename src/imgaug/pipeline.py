@@ -233,3 +233,53 @@ class PipelineRunner:
         ctx.manifest.total_seconds = time.perf_counter() - t_all
         ctx.manifest.status = "ok"
         return ctx.manifest
+
+
+# ---------------------------------------------------------------- housekeeping
+
+
+def work_usage(root: Path = WORK_DIR) -> tuple[int, int]:
+    """`(job directories, bytes)` currently under the work root."""
+    if not root.exists():
+        return 0, 0
+    dirs = [d for d in root.iterdir() if d.is_dir()]
+    total = sum(f.stat().st_size for d in dirs for f in d.rglob("*") if f.is_file())
+    return len(dirs), total
+
+
+def clean_work(keep: int = 10, root: Path = WORK_DIR, *, dry_run: bool = False) -> dict:
+    """Delete old job directories, keeping the `keep` most recent.
+
+    `work/` is scratch by definition — every file in it is a pure function of a
+    source photograph and a job config, so nothing here is information. It
+    still grows without bound, and a variation set of four writes four job
+    directories at a time, so it grows faster than a run count suggests.
+
+    Keeps the most recent rather than emptying, because the reason to open one
+    of these is almost always "the last run looked wrong" — and deleting the
+    evidence at the moment you want it is the one behaviour that would make
+    this feature a net loss.
+    """
+    import shutil
+
+    if keep < 0:
+        raise ValueError("keep cannot be negative")
+    if not root.exists():
+        return {"removed": 0, "kept": 0, "freed_bytes": 0, "dry_run": dry_run}
+
+    dirs = sorted(
+        (d for d in root.iterdir() if d.is_dir()),
+        key=lambda d: d.stat().st_mtime,
+        reverse=True,
+    )
+    doomed = dirs[keep:]
+    freed = sum(f.stat().st_size for d in doomed for f in d.rglob("*") if f.is_file())
+    if not dry_run:
+        for d in doomed:
+            shutil.rmtree(d, ignore_errors=True)
+    return {
+        "removed": len(doomed),
+        "kept": len(dirs) - len(doomed),
+        "freed_bytes": freed,
+        "dry_run": dry_run,
+    }
