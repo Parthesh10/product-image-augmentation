@@ -186,7 +186,41 @@ $env:PYTHONPATH="src"
 .venv\Scripts\python.exe -m imgaug.library --status       # counts by status
 .venv\Scripts\python.exe -m imgaug.library --unprocessed  # what needs a decision
 .venv\Scripts\python.exe -m imgaug.library --check-categories   # drift vs storefront
+
+# As more photographs arrive, or duplicates need clearing out
+.venv\Scripts\python.exe -m imgaug.library --near-duplicates   # report look-alikes
+.venv\Scripts\python.exe -m imgaug.library --reconcile        # index vs disk
+.venv\Scripts\python.exe -m imgaug.library --prune            # drop dead entries
 ```
+
+Near-duplicate detection **reports and never merges** — which of two frames of
+one piece is the keeper is a judgement about the photograph, not the file.
+See TASK.md §G.
+
+### Handing work to the storefront
+
+Filing in the Operator tab writes into `library/approved/` and stops there, on
+purpose: a half-finished experiment must not be able to reach a deploy. Taking
+it across is a separate step that reports unless you pass `--apply`.
+
+```powershell
+.venv\Scripts\python.exe -m imgaug.sync              # what would move
+.venv\Scripts\python.exe -m imgaug.sync --apply      # stage it
+```
+
+That stages the chosen renders into `library/sync-outbox/` and writes
+`library/groups-proposal.json`. It does **not** encode images — the storefront
+already owns that, and two encoders would drift. From the storefront:
+
+```powershell
+npm run images -- --source="../Image Augmentation/library/sync-outbox"
+npm run images -- --from-groups
+```
+
+Products arrive with `available: false` and empty description, occasions, work
+and colours. Those are left blank rather than invented, because a generated
+description reads plausibly enough to ship.
+
 
 First-time setup, and the two commands that unblock the cloud backend:
 

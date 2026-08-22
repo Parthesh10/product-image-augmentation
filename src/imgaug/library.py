@@ -52,6 +52,9 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import numpy as np
+from PIL import Image
+
 from .config import FOLDER_TO_FAMILY, PHOTOS_DIR, ROOT
 
 LIBRARY = ROOT / "library"
@@ -212,6 +215,157 @@ def import_incoming(source_root: Path = PHOTOS_DIR, *, dry_run: bool = False) ->
         "without_family": unfamilied,
         "total": len(by_sha),
     }
+
+
+# ------------------------------------------------- growing and pruning
+
+# The library is not a one-shot import. New photographs arrive, and existing
+# ones get replaced when a better copy of the same piece turns up. Three things
+# have to hold for that to be safe:
+#
+#   * re-importing must add only what is new — content addressing gives that
+#     for free, and `import_incoming` is already idempotent
+#   * a photograph whose source file has gone must be findable, not silently
+#     left pointing at nothing
+#   * near-duplicates must be *reported*, never merged automatically. Two
+#     frames of one bangle set are duplicates to a person and different files
+#     to a hash, and only a person can say which one to keep
+
+
+def reconcile() -> dict:
+    """Compare the index against what is actually on disk.
+
+    Returns the three ways they can disagree. Nothing is changed — this is a
+    report, because every repair is a judgement call: a missing file might mean
+    "deleted on purpose" or "the drive was not mounted", and guessing wrong in
+    the second case loses a decision.
+    """
+    photos = _read()
+    missing = [p for p in photos.values() if not p.path.exists()]
+
+    indexed = {p.filename for p in photos.values()}
+    orphans = (
+        [f.name for f in INCOMING.iterdir() if f.is_file() and f.name not in indexed]
+        if INCOMING.exists()
+        else []
+    )
+
+    decided_but_missing = [p for p in missing if p.status != NEW]
+    return {
+        "indexed": len(photos),
+        "missing_files": [p.filename for p in missing],
+        "missing_with_decisions": [p.filename for p in decided_but_missing],
+        "orphan_files": orphans,
+    }
+
+
+def prune(*, drop_decided: bool = False) -> list[str]:
+    """Remove index entries whose file is gone. Returns what was dropped.
+
+    Entries carrying a decision are kept unless `drop_decided` is set: an
+    approval or a rejection is work someone did, and losing it because a file
+    moved is worse than carrying a stale row.
+    """
+    photos = _read()
+    gone = []
+    for sha, p in list(photos.items()):
+        if p.path.exists():
+            continue
+        if p.status != NEW and not drop_decided:
+            continue
+        gone.append(p.filename)
+        del photos[sha]
+    if gone:
+        _write(photos)
+    return gone
+
+
+def _dhash(path: Path, size: int = 8) -> int | None:
+    """A 64-bit difference hash: is this pixel brighter than the one right of it.
+
+    Chosen over an average hash because it survives the thing these files have
+    all been through — a WhatsApp re-encode changes absolute brightness far
+    more than it changes the direction of local gradients.
+    """
+    try:
+        im = Image.open(path).convert("L").resize((size + 1, size), Image.LANCZOS)
+    except Exception:
+        return None
+    a = np.asarray(im, dtype=np.int16)
+    bits = (a[:, 1:] > a[:, :-1]).flatten()
+    out = 0
+    for b in bits:
+        out = (out << 1) | int(b)
+    return out
+
+
+def find_near_duplicates(max_distance: int = 6) -> list[list[Photo]]:
+    """Group photographs that look alike. **Reports only — merges nothing.**
+
+    Exact byte duplicates never reach this: `import_incoming` collapses those
+    on content. What this catches is the other kind — two frames of the same
+    piece, a crop, a re-save at a different quality — where the files differ
+    but the photograph does not.
+
+    `max_distance` is Hamming distance over a 64-bit hash. Around 6 catches
+    re-encodes and small crops; push it much higher and two different bangle
+    sets on the same cloth start matching, which is worse than missing a
+    duplicate.
+    """
+    photos = list(_read().values())
+    hashes: list[tuple[Photo, int]] = []
+    for p in photos:
+        h = _dhash(p.path)
+        if h is not None:
+            hashes.append((p, h))
+
+    seen: set[str] = set()
+    groups: list[list[Photo]] = []
+    for i, (pa, ha) in enumerate(hashes):
+        if pa.sha in seen:
+            continue
+        group = [pa]
+        for pb, hb in hashes[i + 1:]:
+            if pb.sha in seen:
+                continue
+            if bin(ha ^ hb).count("1") <= max_distance:
+                group.append(pb)
+                seen.add(pb.sha)
+        if len(group) > 1:
+            seen.add(pa.sha)
+            groups.append(group)
+    return groups
+
+
+def replace_source(sha: str, new_file: Path) -> Photo:
+    """Swap in a better copy of a photograph, keeping its decisions.
+
+    The case this exists for: the WhatsApp copy was 502px and unusable, the
+    original comes off the phone at 3024px, and it is the same piece. Importing
+    it fresh would give a new sha and lose the category, slug and status
+    already recorded against it.
+
+    The old file is kept alongside as `<name>.superseded`, because a swap made
+    against the wrong entry is otherwise unrecoverable.
+    """
+    photos = _read()
+    photo = photos.get(sha)
+    if photo is None:
+        raise KeyError(f"no photograph with sha {sha!r}")
+    new_file = Path(new_file)
+    if not new_file.exists():
+        raise FileNotFoundError(new_file)
+
+    old = photo.path
+    if old.exists():
+        old.replace(old.with_suffix(old.suffix + ".superseded"))
+
+    filename = f"{sha[:8]}-{slugify(new_file.stem)[:48]}{new_file.suffix.lower()}"
+    shutil.copy2(new_file, INCOMING / filename)
+    photo.filename = filename
+    photos[sha] = photo
+    _write(photos)
+    return photo
 
 
 # ---------------------------------------------------------------- queries
@@ -391,6 +545,17 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--check-categories", action="store_true",
                     help="report drift against the storefront's CATEGORIES")
     ap.add_argument("--reject", nargs=2, metavar=("SHA", "REASON"))
+    ap.add_argument("--reconcile", action="store_true",
+                    help="report where the index and the files on disk disagree")
+    ap.add_argument("--prune", action="store_true",
+                    help="drop index entries whose file is gone (keeps decided ones)")
+    ap.add_argument("--prune-decided", action="store_true",
+                    help="with --prune, drop decided entries too")
+    ap.add_argument("--near-duplicates", nargs="?", type=int, const=6, metavar="DIST",
+                    help="report photographs that look alike (default distance 6). "
+                         "Reports only; merges nothing")
+    ap.add_argument("--replace", nargs=2, metavar=("SHA", "FILE"),
+                    help="swap in a better copy of a photograph, keeping its decisions")
     a = ap.parse_args(argv)
 
     if a.do_import:
@@ -401,11 +566,38 @@ def main(argv: list[str] | None = None) -> int:
     if a.reject:
         p = reject(a.reject[0], a.reject[1])
         print(f"  {p.filename} rejected: {p.reason}")
+    if a.reconcile:
+        r = reconcile()
+        print(f"  indexed              {r['indexed']}")
+        print(f"  missing files        {len(r['missing_files'])}")
+        for f in r["missing_files"][:20]:
+            print(f"     {f}")
+        print(f"  ...with a decision   {len(r['missing_with_decisions'])}")
+        print(f"  orphans in incoming/ {len(r['orphan_files'])}")
+        for f in r["orphan_files"][:20]:
+            print(f"     {f}")
+    if a.prune:
+        gone = prune(drop_decided=a.prune_decided)
+        print(f"  pruned {len(gone)} entries")
+        for f in gone[:20]:
+            print(f"     {f}")
+    if a.near_duplicates is not None:
+        groups = find_near_duplicates(a.near_duplicates)
+        print(f"  {len(groups)} near-duplicate group(s) at distance {a.near_duplicates}")
+        print("  nothing has been merged — deciding which to keep is yours")
+        for g in groups:
+            print(f"    group of {len(g)}:")
+            for p in g:
+                print(f"       {p.sha[:8]}  {p.filename}")
+    if a.replace:
+        p = replace_source(a.replace[0], Path(a.replace[1]))
+        print(f"  {p.sha[:8]} now points at {p.filename} (decisions kept)")
     if a.unprocessed:
         for p in unprocessed():
             print(f"  {p.sha[:8]}  {p.family or '-':<18} {p.filename}")
     if a.status or not any(
-        [a.do_import, a.check_categories, a.unprocessed, a.reject]
+        [a.do_import, a.check_categories, a.unprocessed, a.reject,
+         a.reconcile, a.prune, a.near_duplicates is not None, a.replace]
     ):
         c = counts()
         print(f"  library: {LIBRARY}")

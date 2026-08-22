@@ -28,7 +28,8 @@ all, and pretending otherwise is how they stay open for months.
 | 4 | ~~P0~~ | ~~Operator UI: pick → generate → compare → choose → file~~ **DONE 2026-08-23** | Me | `operator_ui.py`, the "Operator" tab. R4 and R5 landed with it |
 | 5 | **P1** | Triage the 180 photographs: ~20 watermarked, 6 with faces | **You** decide, me to assist | Publishing anything new. I can flag candidates; the call is yours |
 | 6 | ~~P1~~ | ~~R4 — "mock on a model" disabled with its reason~~ **DONE** | Me | Shipped inside the operator tab, with Diffusion backdrop alongside it |
-| 7 | **P1** | R7 — `sync.py`, the explicit one-way copy into the storefront | Me | Wiring outputs into the site |
+| 7 | ~~P1~~ | ~~R7 — `sync.py`, the one-way handoff~~ **DONE 2026-08-23** | Me | Stages into `library/sync-outbox/` + a groups proposal. Never writes to the storefront |
+| 7b | ~~P1~~ | ~~Library growth: re-import, reconcile, prune, near-duplicates, replace~~ **DONE** | Me | New photographs and duplicate cleanup, see §G |
 | 8 | **P2** | M2b bangle stacks — forearm landmarks, occlusion, stack order | Me | Gated on a wrist plate library that does not exist. Largest family |
 | 9 | **P2** | Batch the whole catalogue and wire outputs into the storefront | Me | Depends on 1, 4, 5 |
 | 10 | **P2** | Diffusion backgrounds for the decor line | Me | `DiffusionBackground` is the seam and raises today |
@@ -44,7 +45,7 @@ all, and pretending otherwise is how they stay open for months.
 | S3 | **P1** | Launch-blocking pages: bangle sizing / delivery (R19), returns (R20) | Me, needs your policy |
 | S4 | **P2** | Rewrite the About page in the family's own words | **You** |
 
-**Done this session: 3, 4, 6.** Next for me: **7** (`sync.py`), then a
+**Done this session: 3, 4, 6, 7, 7b.** Next for me: **7** (`sync.py`), then a
 resolution-aware assist for 5. Items 1, 2, 5 and 11 are yours and nothing I do
 can substitute for them — and item 2 is now measurably blocking 37 photographs
 (§F), not merely improving them.
@@ -316,6 +317,63 @@ would ever be reached.
 Worth knowing when triaging: one of the photographs that *does* clear the bar
 comfortably is 3024×4032 — a genuine original that reached the set somehow. So
 the originals do exist, at least for some pieces.
+
+---
+
+## G. Adding and replacing photographs
+
+The library is not a one-shot import — new photographs arrive, and existing
+ones get replaced when a better copy of the same piece turns up. All of this is
+on `python -m imgaug.library`.
+
+**More photographs arrive.** Drop them anywhere under `Business 1 Photos/` and
+re-import. Content addressing means only the new ones are added; existing
+entries and every decision made against them are untouched.
+
+```powershell
+.venv\Scripts\python.exe -m imgaug.library --import
+```
+
+**Duplicates.** Two kinds, and they need different handling.
+
+*Byte-identical* copies never enter the library twice — the import keys on
+content, which is how 181 files became 180 photographs on the first run.
+
+*Near*-duplicates — two frames of the same piece, a crop, a re-save at a
+different quality — have different bytes and the same picture, so a hash
+cannot see them. `--near-duplicates` groups them with a perceptual hash
+(dHash, which survives a WhatsApp re-encode better than an average hash
+because a re-encode moves absolute brightness far more than it moves local
+gradients).
+
+```powershell
+.venv\Scripts\python.exe -m imgaug.library --near-duplicates      # distance 6
+.venv\Scripts\python.exe -m imgaug.library --near-duplicates 10   # looser
+```
+
+**It reports and never merges.** Which of two frames of one bangle set is the
+keeper is a judgement about the photograph, not about the file, and getting it
+wrong silently deletes the better shot. Reject the loser with a reason instead
+— the file stays on disk either way.
+
+**Replacing a photograph with a better copy.** This is the one that matters for
+the 37 rejects in §F: the 502px WhatsApp copy is unusable, the original off the
+phone is not, and it is the same piece. Importing the original fresh gives it a
+new identity and loses whatever category, slug or status was already recorded.
+
+```powershell
+.venv\Scripts\python.exe -m imgaug.library --replace <sha8...> "path\to\original.jpg"
+```
+
+The entry keeps its identity and its decisions; the old file is kept beside it
+as `.superseded`, because a swap made against the wrong entry is otherwise
+unrecoverable.
+
+**When files move or vanish.** `--reconcile` reports the three ways the index
+and the disk can disagree — indexed files that are gone, gone files that carry
+a decision, and files in `incoming/` that nothing indexes. `--prune` drops the
+dead entries but **keeps any that carry a decision**, because an approval or a
+rejection is work someone did; `--prune-decided` drops those too, deliberately.
 
 ---
 
