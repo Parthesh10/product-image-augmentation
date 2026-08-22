@@ -1,0 +1,15 @@
+.venv/
+work/
+output/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Source photographs are deliberately NOT tracked.
+#
+# 181 files, and among them roughly 20 that carry another vendor's
+# "Item No. / Price" watermarks and 6 that show customers' faces. Pushing
+# those to GitHub is worse than putting them on the storefront. If this
+# changes, it should be a deliberate decision after triaging them — see
+# TASK.md §C.
+Business 1 Photos/

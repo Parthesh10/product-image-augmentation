@@ -1,0 +1,9 @@
+# Operator machine. No torch here on purpose — matting runs on Modal, and
+# everything else in the pipeline is numpy and PIL.
+modal>=1.0
+pillow>=10.4
+numpy>=1.26
+gradio>=4.44
+
+# Test-only: cross-checks the CIEDE2000 implementation in imgaug/color.py.
+scikit-image>=0.24

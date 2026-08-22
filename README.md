@@ -1,0 +1,153 @@
+# Image Augmentation Pipeline
+
+An open-source, locally-hosted image pipeline that turns flat product photographs into
+finished e-commerce and campaign imagery. It serves **two separate businesses** whose
+imagery is never combined:
+
+**Jewellery line** — bangles, necklaces, earrings, rings. The real product is
+composited onto a curated body-part plate: a hand, a wrist, a neck, an ear. Only the
+relevant body part is shown, never a full model and never a garment. No diffusion
+touches the product, so the piece a customer sees is the piece that ships.
+
+**Apparel line** — evening gowns and lehengas / langas. The garment is rendered onto an
+AI-generated human model whose face comes from a reusable reference identity, so one
+"model" carries an entire catalogue.
+
+Both lines share a common spine: isolate the product, generate a backdrop from an Indian
+visual-aesthetic library, match the lighting, upscale, export.
+
+Stages are backend-agnostic; the execution target is a config choice (AD-6, FR-10).
+Matting runs on Modal serverless, because it is the one stage that needs a GPU and the
+current card cannot run it — see **[doc 11 §11.1](docs/11-implementation.md)**.
+Everything else is numpy and PIL and runs on the operator's machine.
+
+## Why
+
+Two purposes, both first-class:
+
+1. **Learning** — building this is how the owner learns computer vision, diffusion
+   models and production ML pipelines. The process is part of the deliverable, which is
+   why [Architecture](docs/04-architecture.md) explains mechanism rather than only
+   decisions, and why stages are assembled from open components rather than hidden
+   behind a hosted API.
+2. **Commerce** — the output replaces listing photography on a live e-commerce
+   storefront. This makes model licensing binding rather than precautionary, and makes
+   product truth (colour, scale) a returns-and-trust issue rather than a cosmetic one.
+
+Where the two conflict, the rule is **learn on the spine, buy on the edges**: build and
+understand what defines the product — matting, fitting, occlusion, compositing,
+relighting — and use off-the-shelf infrastructure for everything that teaches nothing
+about images. See [Vision & Scope §1.1a](docs/01-vision-and-scope.md).
+
+---
+
+## Document index
+
+| # | Document | What it covers |
+|---|---|---|
+| 01 | [Vision & Scope](docs/01-vision-and-scope.md) | Problem, goals, non-goals, users, phasing |
+| 02 | [Functional Requirements](docs/02-functional-requirements.md) | Numbered FRs for every pipeline stage |
+| 03 | [Non-Functional Requirements](docs/03-non-functional-requirements.md) | Performance, VRAM budgets, quality gates, reliability |
+| 04 | [Architecture](docs/04-architecture.md) | Component design, data flow, execution backends |
+| 05 | [Model & Repository Selection](docs/05-model-selection.md) | Candidate open-source models, VRAM, licences, verdicts |
+| 11 | [Implementation](docs/11-implementation.md) | What was built, and the hardware assumption it overturned |
+| 06 | [Aesthetic Specification](docs/06-aesthetic-spec.md) | Indian-aesthetic background taxonomy and prompt library |
+| 07 | [Data Model](docs/07-data-model.md) | Folder layout, job manifest schema, metadata |
+| 08 | [Licensing & Compliance](docs/08-licensing-and-compliance.md) | Model licences, AI-disclosure rules, provenance |
+| 09 | [Roadmap](docs/09-roadmap.md) | Milestones with acceptance criteria |
+| 10 | [Input Image Assessment](docs/10-input-image-assessment.md) | What the real sample photos are, and the corrections they force |
+
+---
+
+## Scope
+
+**Business 1 — prioritised.** Three product families, confirmed against 28 real sample
+photographs ([doc 10](docs/10-input-image-assessment.md)):
+
+| Family | Count | Treatment | Needs a body part? |
+|---|---|---|---|
+| **Bangles** (silk thread chooda) | 18 | Stack fitted along the forearm, per-bangle occlusion | Yes — wrist plate |
+| **Flower jewellery** (bridal sets) | 6 | Flat-lay, background replaced | No |
+| **Diwali decor** (Shubh Labh door hangings) | 4 | Placed in a doorway or wall scene | No — architectural |
+
+**Business 2 — deprioritised.** Apparel (evening gowns, lehengas / langas) is paused. It
+needs 16 GB of VRAM and has unresolved model-licensing questions; neither blocks
+Business 1.
+
+- **Interface:** local Gradio web UI in the browser.
+- **Compute:** everything except matting runs on the current GTX 1650. Matting runs on
+  Modal — the card cannot run the model at all (doc 11 §11.1).
+- Product lines never mix — no image contains both apparel and jewellery. Sarees are out
+  of scope.
+
+## Build strategy
+
+Three steps, defined by available compute. The GPU upgrade is ~3–4 months out, so
+**nothing blocks on it.**
+
+| Step | Compute | Delivers |
+|---|---|---|
+| **1** | Current machine (`dev`) + `cloud` for matting | The complete jewellery line, end to end — shippable. **Revised:** `dev` alone cannot do this ([doc 11 §11.1](docs/11-implementation.md)) |
+| **2** | Paid cloud (`cloud`) | **Merged into Step 1** — matting is a prerequisite, not a follow-on. Then plate creation and apparel |
+| **3** | Upgraded desktop (`ref`) | Nothing new — everything already built, now local and free |
+
+Step 3 delivers no new features *by design*. If the upgrade required building anything,
+the profile abstraction has failed. Full milestones and acceptance criteria in
+[Roadmap](docs/09-roadmap.md).
+
+## Hardware profiles
+
+The pipeline targets a set of declared profiles, not one machine. Stages declare what
+they need, profiles declare what's available, and the router matches them — so changing
+GPU is a config change, not a redesign.
+
+| Profile | Hardware | Usable VRAM | What it runs |
+|---|---|---|---|
+| `dev` | GTX 1650, 4 GB — **current machine** | ~3.4 GB | Authoring and preview only. **Cannot run matting**: fp32 OOMs, fp16 returns all-NaN ([doc 11 §11.1](docs/11-implementation.md)) |
+| `ref` | **RTX 5070 Ti desktop, 16 GB — reference spec** | ~15 GB | Both lines, fully local |
+| `max` | RTX 5090, 32 GB — recorded, not planned | ~30 GB | Adds Flux at full precision and LoRA training |
+| `cloud` | **Modal serverless, A10G** | 24 GB | Matting for every job. Not burst capacity — the only path to first output |
+
+Local and remote run side by side by design — neither is a fallback for the other
+(FR-10.2). Stages declare VRAM requirements; profiles declare capabilities; the router
+matches them. **A GPU upgrade is a config change, not a redesign** (AD-9).
+
+> **Why the 5070 Ti:** it and the RTX 5080 both ship **16 GB**, differing by ~20% in
+> compute. For this workload VRAM decides what can run at all and compute only decides
+> how fast — so they have identical capability, and the 5080 is a speed purchase. 16 GB
+> is the threshold where garment try-on, model generation and identity all fit locally.
+> Desktop rather than laptop because mobile variants carry less VRAM than their desktop
+> namesakes. Target system spec and the Blackwell toolchain requirement are in
+> [Non-Functional Requirements §3.1](docs/03-non-functional-requirements.md).
+
+## Status
+
+**M0, M1 and M2a are built and produce passing output.** A flower-jewellery set
+renders on a generated backdrop at ΔE2000 = 1.70 against a 3.0 budget, with every
+intermediate artifact inspectable. See **[doc 11](docs/11-implementation.md)**.
+
+```bash
+python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
+modal setup                                  # one-time, opens a browser
+modal deploy modal_app.py                    # ~3 min, downloads weights once
+
+python -m imgaug.cli --health                # check the backend
+python -m imgaug.cli --family flower_jewellery --limit 3
+python -m imgaug.ui                          # Gradio operator UI
+```
+
+| Milestone | State |
+|---|---|
+| M0 Foundation | ✅ Built |
+| M1 Shared spine | ✅ Built — ingest → matte → background → relight → composite → gates → export |
+| M2a Flat-lay and decor | ✅ Built — both graphs, material class drives relighting |
+| M2b Bangle stacks | ⬜ Not built — needs the wrist plate library |
+
+| Doc | State |
+|---|---|
+| 01-04, 09, 10 | ✅ Written |
+| 05 Model & Repository Selection | ⬜ Not written |
+| 06 Aesthetic Specification | ⬜ Not written — backgrounds are procedural for now (doc 11 §11.4) |
+| 07 Data Model | ⬜ Not written — the shipped schema is `pipeline.py` + `config.py` |
+| 08 Licensing & Compliance | ⬜ Not written — blocks the apparel line (deprioritised) |
+| 11 Implementation | ✅ Written |
