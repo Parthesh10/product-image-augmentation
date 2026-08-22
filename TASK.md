@@ -127,9 +127,9 @@ README has been corrected; **doc 09 has not been.**
 
 ### `product-image-augmentation`
 
-- [ ] **`git init`, first commit, push to
-      `git@github.com:Parthesh10/product-image-augmentation.git`** — not done
-      yet at time of writing
+- [x] **`git init`, first commit, pushed** to
+      `git@github.com:Parthesh10/product-image-augmentation.git` (`fc3b543`,
+      26 files, `main`)
 - **`Business 1 Photos/` is gitignored on purpose.** 181 files, and among them
   ~20 carrying another vendor's watermarks and 6 showing customers' faces.
   Pushing those to GitHub is worse than putting them on the site. Decide
