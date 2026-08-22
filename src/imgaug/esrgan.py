@@ -23,8 +23,42 @@ from __future__ import annotations
 WEIGHTS_URL = (
     "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth"
 )
-WEIGHTS_SHA256 = "4fa0d38905f75ac06eb49a7951b426670021be3018265d0191d5e0cd0e2fa5cf"
+WEIGHTS_SHA256 = "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1"
 SCALE = 4
+
+
+def fetch_weights(path):
+    """Return `path`, downloading the x4plus checkpoint first if it is absent,
+    and verifying its digest either way.
+
+    Both backends call this so the two cannot drift, which is the same reason
+    the architecture lives here rather than in each of them.
+
+    Downloads land on a `.part` file and are renamed only once complete. The
+    previous `if not ckpt.exists()` guard treated a half-written file from an
+    interrupted download as a finished one, and the failure that produces
+    surfaces as an unpickling error a long way from its cause.
+    """
+    import hashlib
+    import urllib.request
+    from pathlib import Path
+
+    path = Path(path)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_name(path.name + ".part")
+        urllib.request.urlretrieve(WEIGHTS_URL, part)
+        part.replace(path)
+
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != WEIGHTS_SHA256:
+        raise RuntimeError(
+            f"checkpoint digest mismatch for {path}\n"
+            f"  expected {WEIGHTS_SHA256}\n"
+            f"  got      {digest}\n"
+            "Delete the file to re-download it."
+        )
+    return path
 
 
 def build_rrdbnet():

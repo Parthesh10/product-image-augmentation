@@ -164,19 +164,18 @@ class Restorer:
     @modal.enter()
     def load(self) -> None:
         import pathlib
-        import urllib.request
 
         import torch
 
+        from esrgan import build_rrdbnet, fetch_weights, load_weights
+
         ckpt = pathlib.Path("/weights/RealESRGAN_x4plus.pth")
-        if not ckpt.exists():
-            ckpt.parent.mkdir(parents=True, exist_ok=True)
-            from esrgan import WEIGHTS_URL
-
-            urllib.request.urlretrieve(WEIGHTS_URL, ckpt)
+        # Commit only when this container was the one that fetched it; the
+        # Volume already holds the file on every later cold start.
+        downloaded = not ckpt.exists()
+        fetch_weights(ckpt)
+        if downloaded:
             weights.commit()
-
-        from esrgan import build_rrdbnet, load_weights
 
         self.model = load_weights(build_rrdbnet(), ckpt).to("cuda").eval()
         self.torch = torch

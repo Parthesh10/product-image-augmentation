@@ -120,16 +120,13 @@ print(json.dumps({"ok": True}))
 
 
 _RESTORE_WORKER = r'''
-import sys, pathlib, urllib.request
+import sys, pathlib
 from PIL import Image
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from esrgan import build_rrdbnet, load_weights, restore_tiled, WEIGHTS_URL
+from esrgan import build_rrdbnet, fetch_weights, load_weights, restore_tiled
 
 cache = pathlib.Path.home() / ".cache" / "imgaug"
-cache.mkdir(parents=True, exist_ok=True)
-ckpt = cache / "RealESRGAN_x4plus.pth"
-if not ckpt.exists():
-    urllib.request.urlretrieve(WEIGHTS_URL, ckpt)
+ckpt = fetch_weights(cache / "RealESRGAN_x4plus.pth")
 
 model = load_weights(build_rrdbnet(), ckpt).eval()
 out = restore_tiled(model, Image.open(sys.argv[1]), device="cpu", tile=192, pad=16)
