@@ -366,7 +366,7 @@ intention:
 ```mermaid
 flowchart TB
     subgraph DEV["Operator machine"]
-        VENV["`.venv`<br/>modal, pillow, numpy, gradio<br/><b>no torch</b>"]
+        VENV[".venv<br/>modal, pillow, numpy, gradio<br/><b>no torch</b>"]
         SRC["src/imgaug/"]
         ESR["esrgan.py"]
     end
