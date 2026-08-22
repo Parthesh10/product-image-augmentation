@@ -26,7 +26,7 @@ all, and pretending otherwise is how they stay open for months.
 | 2 | **P0** | Send the phone originals as **Document**, not Photo | **You** | **37 of 180 photographs are unusable without this** — measured, see §F. No longer a "free win"; it is a blocker |
 | 3 | ~~P0~~ | ~~R1 — a source of variation~~ **DONE 2026-08-23** | Me | `variations.py` + `candidates.py`. A set of 4 renders on one matte |
 | 4 | ~~P0~~ | ~~Operator UI: pick → generate → compare → choose → file~~ **DONE 2026-08-23** | Me | `operator_ui.py`, the "Operator" tab. R4 and R5 landed with it |
-| 5 | **P1** | Triage the 180 photographs: ~20 watermarked, 6 with faces | **You** decide, me to assist | Publishing anything new. I can flag candidates; the call is yours |
+| 5 | **P1** | Triage the 180 photographs: ~20 watermarked, 6 with faces | **You** — the sheet is built, the calls are yours | Publishing anything new. `--sheet` gives you all 180 on one page; see §H for why nothing is auto-flagged |
 | 6 | ~~P1~~ | ~~R4 — "mock on a model" disabled with its reason~~ **DONE** | Me | Shipped inside the operator tab, with Diffusion backdrop alongside it |
 | 7 | ~~P1~~ | ~~R7 — `sync.py`, the one-way handoff~~ **DONE 2026-08-23** | Me | Stages into `library/sync-outbox/` + a groups proposal. Never writes to the storefront |
 | 7b | ~~P1~~ | ~~Library growth: re-import, reconcile, prune, near-duplicates, replace~~ **DONE** | Me | New photographs and duplicate cleanup, see §G |
@@ -45,7 +45,7 @@ all, and pretending otherwise is how they stay open for months.
 | S3 | **P1** | Launch-blocking pages: bangle sizing / delivery (R19), returns (R20) | Me, needs your policy |
 | S4 | **P2** | Rewrite the About page in the family's own words | **You** |
 
-**Done this session: 3, 4, 6, 7, 7b.** Next for me: **7** (`sync.py`), then a
+**Done this session: 3, 4, 6, 7, 7b, and the triage sheet for 5.** Next for me: **7** (`sync.py`), then a
 resolution-aware assist for 5. Items 1, 2, 5 and 11 are yours and nothing I do
 can substitute for them — and item 2 is now measurably blocking 37 photographs
 (§F), not merely improving them.
@@ -374,6 +374,52 @@ and the disk can disagree — indexed files that are gone, gone files that carry
 a decision, and files in `incoming/` that nothing indexes. `--prune` drops the
 dead entries but **keeps any that carry a decision**, because an approval or a
 rejection is work someone did; `--prune-decided` drops those too, deliberately.
+
+---
+
+## H. Triage — and why nothing is auto-flagged
+
+`python -m imgaug.triage --sheet` writes `library/contact-sheet.html`: all 180
+photographs on one page, grouped by family, at 400px — big enough to spot a
+burned-in price or a face. Click a hash to copy it, then reject with a reason.
+The page is fully self-contained and makes no network request, because it
+carries thumbnails of the photographs that must never be published and a page
+referencing them by path would leak them the moment it was shared.
+
+**It flags resolution and nothing else.** That is deliberate, and the reason is
+worth recording so nobody spends the afternoon I spent.
+
+Three watermark detectors were built and all three thrown away:
+
+1. *Text-shaped structure* — runs of small, high-contrast, similar-height blobs
+   on a common baseline. Flagged **131 of 180**. Kundan stones, beadwork and
+   pom-poms are exactly that, so "looks like type" describes most of the
+   library.
+2. *The badge the text sits on* — a solid near-uniform rectangle laid over the
+   photograph, on the theory that a camera does not produce flat slabs. Down to
+   26 of 180, but checking by eye showed the hits were plain red cloth and bare
+   walls, which are also flat.
+3. *Inset badges only*, requiring a brightness step at the border, since cloth
+   runs off the frame edge and a badge does not. This lost the clearest true
+   positive — a price badge that happened to sit against the edge — while
+   keeping three false ones.
+
+Each was plausible; none was usable. The signal is **semantic** — it is a
+price, in a language, meaning this is someone else's listing — and every proxy
+for it is a property these photographs already have in abundance. Doing it
+properly needs OCR, and there is none in either environment.
+
+A screen that is wrong in both directions is worse than no screen: it gets
+trusted for a week and ignored afterwards, including on the ones that matter.
+
+Faces are the same answer for a stronger reason. There is no face model here
+— no cv2, no mediapipe, no facenet — and the obvious substitute is worse than
+nothing on this particular set, because skin-tone area cannot separate a
+customer's face from the wrist that is wearing the bangles, which is what most
+of these photographs are *of*.
+
+If this becomes worth automating, the honest route is OCR (`--find "Item No"`)
+rather than another geometric heuristic.
 
 ---
 

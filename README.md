@@ -193,6 +193,22 @@ $env:PYTHONPATH="src"
 .venv\Scripts\python.exe -m imgaug.library --prune            # drop dead entries
 ```
 
+### Triaging what can be published
+
+Before anything new goes on the site: roughly 20 photographs carry another
+vendor's watermark and 6 show customers' faces. This writes all 180 onto one
+self-contained page, grouped by family, large enough to judge.
+
+```powershell
+.venv\Scripts\python.exe -m imgaug.triage --sheet
+```
+
+It marks resolution and **nothing else** — no watermark flag, no face flag.
+Three watermark detectors were built and all three were wrong in both
+directions; the signal is semantic and needs OCR, which is not available here.
+A screen that is wrong both ways gets trusted for a week and ignored after,
+including on the ones that matter. TASK.md §H has the full account.
+
 Near-duplicate detection **reports and never merges** — which of two frames of
 one piece is the keeper is a judgement about the photograph, not the file.
 See TASK.md §G.
