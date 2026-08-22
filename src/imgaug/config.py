@@ -169,8 +169,14 @@ class JobConfig:
     background: str = "ivory_studio"
     presets: list[str] = field(default_factory=lambda: ["square", "portrait_4x5"])
     profile: str = DEFAULT_PROFILE
-    #: Set False to skip the GPU matting call and use a cached alpha.
+    #: Reuse a cached alpha for this source instead of paying for the matte
+    #: again. Matting is the only billable call, so this is what makes a
+    #: retry set cost one GPU call rather than one per variation. Set False to
+    #: force a fresh matte. See `alphacache`.
     reuse_alpha: bool = True
+    #: An alpha PNG to use verbatim, bypassing both cache and backend. This is
+    #: how a hand-corrected matte (FR-2.5) re-enters the pipeline.
+    alpha_override: Path | None = None
     #: Run the restoration layer. "auto" restores only when the source is
     #: below the threshold; True always; False never.
     restore: bool | str = "auto"

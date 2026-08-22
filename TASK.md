@@ -144,12 +144,37 @@ Run with `--backend local_cpu` (slow but no account needed):
         explicitly. Worth knowing before batching the catalogue.
 - [x] ~~Colourways through the full pipeline~~ — verified. 9 stages, all
       gates pass, 8 previews written. See the table above.
-- [ ] Gradio UI has not been launched once — and is superseded by the
-      operator UI specified in **§E**
+- [x] **Gradio UI has now been launched** and serves — both tabs render and
+      every component resolves. Launching it turned up that `theme=` on the
+      `gr.Blocks` constructor is ignored in Gradio 6 (it moved to `launch()`),
+      so the UI had been rendering unthemed; fixed. Still superseded by the
+      operator UI in **§E**, but the correction tab is the part that survives
+      that rewrite — the loop is the same whatever picks the photograph.
 - [ ] M2b bangle stack fitting — forearm landmarks, per-bangle occlusion,
       stack ordering. Gated on a wrist plate library that does not exist
-- [ ] FR-2.5 manual mask correction — named in M1 as "the escape hatch that
-      makes the pipeline usable in production"
+- [x] **FR-2.5 manual mask correction — built** (2026-08-23, branch
+      `fr-2.5-manual-mask-correction`). One brush, two colours: green adds to
+      the matte, red erases. Strokes are feathered by default, because a hard
+      brush would punch a binary hole in a matte the rest of the pipeline
+      built to have soft edges (FR-2.2) and the composite would show a
+      stair-stepped outline wherever the operator painted.
+
+      It rides on a new `alphacache` (FR-2.8), which is the more reusable
+      half: mattes are keyed on **source pixels**, not filename, so two copies
+      of a photo share one and an edited photo invalidates it. Backend and
+      infer size are in the key too, so a `local_cpu` matte is never silently
+      substituted for a Modal one. Corrected mattes live in their own
+      namespace, always win, and are **never clobbered by a later automatic
+      run** — that asymmetry is the whole point, since a human looked at that
+      one.
+
+      Measured: cold 88.5s, warm **13.5s**, with byte-identical gate values,
+      so the cached alpha is the same alpha and ~75s of matting is gone. This
+      also delivers §E.3 R2 ahead of the operator UI — a four-variation retry
+      set now costs one GPU call, not four.
+
+      `--alpha PATH` and `--fresh-matte` on the CLI; a "Correct a matte" tab
+      in `ui.py`. 10 tests in `tests/test_maskedit.py`.
 - [ ] Diffusion backgrounds — `DiffusionBackground` is the seam, raises today
 - [ ] Batch the whole catalogue and wire outputs into the storefront
 

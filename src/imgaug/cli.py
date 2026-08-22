@@ -102,6 +102,17 @@ def main(argv: list[str] | None = None) -> int:
         choices=["auto", "always", "never"],
         help="restoration layer: auto restores only sources below the quality floor",
     )
+    ap.add_argument(
+        "--alpha",
+        type=Path,
+        default=None,
+        help="use this alpha PNG verbatim instead of matting (FR-2.5 escape hatch)",
+    )
+    ap.add_argument(
+        "--fresh-matte",
+        action="store_true",
+        help="ignore the cached alpha and pay for the matte again",
+    )
     ap.add_argument("--list-colourways", action="store_true")
     a = ap.parse_args(argv)
 
@@ -159,6 +170,8 @@ def main(argv: list[str] | None = None) -> int:
             presets=[p.strip() for p in a.presets.split(",") if p.strip()],
             restore={"auto": "auto", "always": True, "never": False}[a.restore],
             colourways=list(ways),
+            reuse_alpha=not a.fresh_matte,
+            alpha_override=a.alpha,
         )
         print(f"[{i}/{len(jobs)}] {path.name}  ({fam.value} -> {graph.value}, {bg})")
         try:

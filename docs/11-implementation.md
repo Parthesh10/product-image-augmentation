@@ -180,6 +180,65 @@ change and fail a correct composite.
 2. Triage the remaining source photos. Note that roughly 20 of the Diwali
    images carry another vendor's "Item No. / Price" watermarks and six show
    customers' faces — neither is publishable as-is.
-3. FR-2.5 manual mask correction.
+3. ~~FR-2.5 manual mask correction.~~ **Built 2026-08-23** — see §11.8.
 4. M2b bangle stacks — the largest family, and still gated on a wrist plate.
 5. Diffusion backgrounds for the decor line.
+
+---
+
+## 11.8 FR-2.5 — the escape hatch, and the cache underneath it
+
+The requirement puts manual correction at roughly one image in ten, and that
+ratio decided the design. This is not a retouching tool. It fixes the two
+failures the matte artifacts in `work/` actually show — a dropped thin element
+(a latkan, a chain), and a kept piece of old background where the surface under
+the product was close to the product's own colour — and gets out of the way.
+So: one brush, two colours, green adds and red erases. A tool with a dozen
+controls would take longer to learn than ten percent of images justifies.
+
+**Strokes are feathered by default.** A hard-edged brush punches a binary hole
+in a matte the rest of the pipeline built specifically to have soft edges
+(FR-2.2), and the composite then shows a stair-stepped outline against the
+backdrop exactly where the operator painted. `feather_px=0` exists for a
+deliberate hard cut; it is not the default.
+
+### The cache is the reusable half
+
+Correction needed somewhere to put a matte that did not come from the model,
+and FR-2.8 already asked for the alpha to be persisted "so later stages and
+re-runs reuse it without recomputation". `alphacache` is both.
+
+Three decisions worth keeping:
+
+- **Keyed on source pixels, not the filename.** Two copies of one photograph
+  under different names share a matte; editing a photograph invalidates it.
+  Both are the behaviour you want, and neither falls out of a path-based key.
+- **Backend and inference size are in the key.** A matte from `local_cpu` at
+  1024 and one from Modal at 1024 are not interchangeable artifacts. Silently
+  reusing one for the other would make any backend comparison meaningless.
+- **A corrected matte is never overwritten by a later automatic run.** This is
+  the asymmetry the whole feature rests on: a human looked at that one. A
+  re-run that quietly discarded the fix would be invisible until the bad edge
+  turned up in an export.
+
+### Measured
+
+| | Cold cache | Warm cache |
+|---|---|---|
+| Full 9-stage run, `--restore never`, `local_cpu` | 88.5 s | **13.5 s** |
+
+Gate values are identical across the two (colour 1.545, framing 0.5957,
+integrity 0.9366), which is the evidence that the cached alpha *is* the
+computed alpha rather than merely a fast one.
+
+This delivers TASK.md §E.3 R2 ahead of the operator UI that motivated it. A
+four-variation retry set — same matte, different backdrop, placement or
+relight — now costs one GPU call rather than four, because matting is the only
+billable stage and everything downstream of it is local arithmetic.
+
+### Also found
+
+`ui.py` had never been launched. Launching it showed that `theme=` passed to
+the `gr.Blocks` constructor is ignored in Gradio 6 — it moved to `launch()` —
+so the UI had been rendering unthemed the whole time. Not a crash, which is
+why nothing caught it: Gradio warns and carries on.

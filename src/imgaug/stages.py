@@ -6,10 +6,12 @@ knows what runs before or after it, and only `matte` knows a backend exists.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 from PIL import Image, ImageFilter, ImageOps
 
-from . import backgrounds
+from . import alphacache, backgrounds
 from .backends import get_backend
 from .color import delta_e2000, mean_product_lab, rgb_to_lab, srgb_to_linear
 from .config import EXPORT_PRESETS, OUT_DIR, THRESHOLDS, Graph, MaterialClass
@@ -68,6 +70,46 @@ def ingest(ctx: Context) -> Context:
 # ---------------------------------------------------------------- 2. matte
 
 
+def _obtain_alpha(ctx: Context, backend) -> np.ndarray:
+    """The alpha for this source, from the cheapest sufficient place.
+
+    Order is override, then cache, then the backend. The first two are free
+    and the third is the only billable call in the pipeline, so this ordering
+    is the whole reason a four-variation retry set costs one GPU call rather
+    than four (see TASK.md §E.3 R2).
+
+    A corrected matte is reported in the manifest rather than used silently.
+    An operator who fixed an edge by hand three days ago should be able to see
+    that this run used their fix and not the model's guess.
+    """
+    src = ctx.source
+    assert src is not None
+
+    override = ctx.cfg.alpha_override
+    if override is not None:
+        a = np.asarray(Image.open(override).convert("L"), dtype=np.float32) / 255.0
+        ctx.extra["alpha_source"] = "override"
+        ctx.warn(f"matte supplied from {Path(override).name}, not computed")
+        return a
+
+    key = alphacache.source_key(src, backend.name, getattr(backend, "infer_size", 1024))
+    ctx.extra["alpha_key"] = key
+
+    if ctx.cfg.reuse_alpha:
+        hit = alphacache.load(key)
+        if hit is not None:
+            a, corrected = hit
+            ctx.extra["alpha_source"] = "cache-corrected" if corrected else "cache"
+            if corrected:
+                ctx.warn("matte is a hand-corrected one from the cache (FR-2.5)")
+            return a
+
+    a = backend.matte(src)
+    ctx.extra["alpha_source"] = "backend"
+    alphacache.store(key, a)
+    return a
+
+
 @REGISTRY.register("matte")
 def matte(ctx: Context) -> Context:
     """FR-2 — soft alpha, then edge decontamination.
@@ -81,7 +123,7 @@ def matte(ctx: Context) -> Context:
     backend = get_backend(ctx.extra.get("backend", "modal"))
     ctx.manifest.backend = backend.name
 
-    alpha = backend.matte(ctx.source)
+    alpha = _obtain_alpha(ctx, backend)
     if alpha.shape[:2] != (ctx.source.size[1], ctx.source.size[0]):
         alpha = np.asarray(
             Image.fromarray((alpha * 255).astype(np.uint8), "L").resize(
