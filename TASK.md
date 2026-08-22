@@ -104,7 +104,8 @@ Run with `--backend local_cpu` (slow but no account needed):
       `python -m imgaug.cli --path <file> --restore always --backend local_cpu`
 - [x] ~~Colourways through the full pipeline~~ — verified. 9 stages, all
       gates pass, 8 previews written. See the table above.
-- [ ] Gradio UI has not been launched once
+- [ ] Gradio UI has not been launched once — and is superseded by the
+      operator UI specified in **§E**
 - [ ] M2b bangle stack fitting — forearm landmarks, per-bangle occlusion,
       stack ordering. Gated on a wrist plate library that does not exist
 - [ ] FR-2.5 manual mask correction — named in M1 as "the escape hatch that
@@ -154,3 +155,119 @@ stripped, JPEG artifacts on every edge. The originals on the phone are
 projects inherits the difference. The restoration layer exists to make the
 best of copies — it infers detail, it does not recover it. Real originals beat
 it outright.
+
+---
+
+## E. NEXT UP — operator UI with a review-and-file workflow
+
+**Status: specified, not started. Do not begin without reading §E.3.**
+
+A localhost UI where the operator picks an unprocessed photo, chooses what to
+do to it, reviews the result, retries until happy, and files the winner into
+the catalogue.
+
+This supersedes the current `ui.py`, which can already select a source, run a
+graph and show every intermediate. What it cannot do is the part that makes it
+a *tool* rather than a demo: retry, compare, choose, and file.
+
+### E.1 Requirements as given
+
+1. Categorise the image folder structure properly.
+2. Add a folder for unprocessed images.
+3. Operator selects an unprocessed image, then picks operations — background
+   removal, colour augmentation, mock on a model, add background, etc.
+4. If the operator dislikes a result, they can retry or ask for more results.
+5. On submit, the chosen image is filed into its category folder, and every
+   image gets a dedicated folder holding all of its augmented results.
+
+### E.2 Proposed layout
+
+Reconciling (1), (2) and (5). Category slugs are taken from the storefront's
+`CATEGORIES` in `src/types/product.ts` so the handoff is a copy, not a
+translation — the storefront has already reorganised its photos into
+`public/products/<category>/<slug>/`, and matching that shape means filing is
+a file move.
+
+```
+library/
+  incoming/                          ← (2) unprocessed. Originals, immutable.
+  rejected/                          ← triaged out, with a reason in the index
+  approved/
+    <category>/                      ← (1) e.g. bridal-chooda, toran, kada
+      <product-slug>/                ← (5) one folder per product
+        source.jpg                   ← copy of the original
+        selected/                    ← what the operator chose. Ships.
+          square.jpg
+          portrait_4x5.jpg
+          colourway-<name>.jpg
+        candidates/                  ← (4) everything generated, kept
+          run-01/ run-02/ ...
+        manifest.json                ← provenance for the selected set
+  index.json                         ← status of every image in the library
+```
+
+### E.3 Refinements — mine, not yours. Reject freely.
+
+**R1 — "Retry / more results" needs a source of variation, and today there
+isn't one.** The pipeline is deterministic by design: procedural backdrops are
+seeded from the job id, and relight solves to a fixed answer. Pressing retry
+right now returns a byte-identical image. Before (4) means anything, decide
+what varies:
+
+- backdrop preset and seed (cheapest, biggest visible change)
+- placement — margin, scale, and for decor the hang height
+- shadow softness and opacity
+- relight strength, within whatever the ΔE budget allows
+
+Suggest the UI generate a **variation set of 3–4 at once** rather than one at
+a time, so the operator compares rather than iterates blind.
+
+**R2 — never re-matte on retry.** Matting is the only billable call. A retry
+that changes the backdrop must reuse the cached alpha. `JobConfig.reuse_alpha`
+already exists and is currently unused — wire it up, key the cache on a hash
+of the source bytes, and a variation set of four should cost exactly one GPU
+call, not four.
+
+**R3 — never move the originals.** Requirement (2) reads as "move files
+between folders as they progress". Moving is destructive and loses provenance
+the moment anything goes wrong. Keep `incoming/` immutable, copy on approve,
+and track status in `index.json`. The folders stay meaningful; the originals
+stay safe.
+
+**R4 — "mock on a model" is not available and the UI must say so, not hide
+it.** For bangles this is M2b: forearm landmarks, per-bangle occlusion, stack
+fitting — gated on a wrist plate library that does not exist. For apparel it
+is Business 2, paused. Show the option disabled with the reason on hover.
+A silently missing option gets asked about repeatedly; a disabled one with a
+reason answers itself.
+
+**R5 — present operations as a pipeline, not a checklist.** The order is
+fixed (restore → matte → background → relight → composite → colourways) and
+some entries depend on others — colour augmentation needs a matte. An
+unordered set of checkboxes invites invalid combinations. Show the spine with
+toggles on the optional stages.
+
+**R6 — provenance must travel with the file.** Colourways are previews, not
+photographs of stock (see `recolour.py`). When a colourway is filed, its
+`is_preview: true` and `derived_from` must land in the product's
+`manifest.json`. Losing that flag at the filing step is exactly where it
+matters most — it is the moment the image stops being a working file and
+starts being something a customer might see.
+
+**R7 — one-way handoff to the storefront.** Filing should write into
+`library/approved/`, and a separate explicit sync step copies into the
+storefront repo. Do not have the UI write directly into `jwelery-business/` —
+a half-finished experiment should never be able to reach a deploy.
+
+**R8 — the index is the state, the folders are the view.** `index.json` (or
+SQLite if it grows) holds: source hash, status, category, slug, chosen run,
+gate results, timestamps. Rebuildable from the folders if lost, but it is what
+makes "show me everything still unprocessed" a query rather than a directory
+walk.
+
+### E.4 Scope note
+
+This is a bigger piece than any single stage built so far, and it depends on
+`modal setup` having been done — a review-and-retry loop at 90–170s an image
+on the CPU backend is not usable. Sequence it after the Modal deployment, and
+after `restore` has been run at least once (§B pending).
