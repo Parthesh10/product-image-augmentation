@@ -126,15 +126,74 @@ matches them. **A GPU upgrade is a config change, not a redesign** (AD-9).
 renders on a generated backdrop at ΔE2000 = 1.70 against a 3.0 budget, with every
 intermediate artifact inspectable. See **[doc 11](docs/11-implementation.md)**.
 
-```bash
-python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
-modal setup                                  # one-time, opens a browser
-modal deploy modal_app.py                    # ~3 min, downloads weights once
+### Running it
 
-python -m imgaug.cli --health                # check the backend
-python -m imgaug.cli --family flower_jewellery --limit 3
-python -m imgaug.ui                          # Gradio operator UI
+The package is not pip-installed into the venv, so **`PYTHONPATH` must point at
+`src`** or every command fails with `ModuleNotFoundError: No module named
+'imgaug'`. In PowerShell:
+
+```powershell
+cd "e:\Claude Workspace\Business 1\Image Augmentation"
+$env:PYTHONPATH="src"
+
+# The operator UI on localhost — opens a browser at http://127.0.0.1:7860
+.venv\Scripts\python.exe -m imgaug.ui
 ```
+
+Ctrl+C in the terminal stops it. The UI has two tabs: **Run the pipeline**, and
+**Correct a matte** (FR-2.5 — the brush, for the ~1 image in 10 the model gets
+wrong). Pick `local_cpu` as the backend until `modal setup` has been run.
+
+Everything else:
+
+```powershell
+$env:PYTHONPATH="src"
+
+.venv\Scripts\python.exe -m imgaug.cli --health          # check the backend
+.venv\Scripts\python.exe -m imgaug.cli --family flower_jewellery --limit 3
+.venv\Scripts\python.exe -m imgaug.cli --list-colourways
+
+# Bangles auto-route to the bangle_stack graph, which is M2b and NOT BUILT.
+# Without --graph flat_lay the run exits 0 having silently skipped the image.
+.venv\Scripts\python.exe -m imgaug.cli --path "Business 1 Photos\Bangles\<file>.jpeg" `
+    --graph flat_lay --backend local_cpu
+
+.venv\Scripts\python.exe tests\test_maskedit.py          # 10 tests
+.venv\Scripts\python.exe tests\test_library.py           # 10 tests
+.venv\Scripts\python.exe tests\test_color.py
+```
+
+### The photo library
+
+`library/` is the working set: `incoming/` holds every source photograph,
+`approved/<category>/<slug>/` is where a finished product is filed. Originals
+are never moved — importing copies, and `Business 1 Photos/` stays untouched
+as the archive. Status lives in `library/index.json`, not in which folder a
+file sits in. The whole tree is gitignored, for the same reason the photos are.
+
+```powershell
+$env:PYTHONPATH="src"
+
+.venv\Scripts\python.exe -m imgaug.library --import       # copy photos in
+.venv\Scripts\python.exe -m imgaug.library --status       # counts by status
+.venv\Scripts\python.exe -m imgaug.library --unprocessed  # what needs a decision
+.venv\Scripts\python.exe -m imgaug.library --check-categories   # drift vs storefront
+```
+
+First-time setup, and the two commands that unblock the cloud backend:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+modal setup                  # one-time, opens a browser. NOT YET DONE.
+modal deploy modal_app.py    # ~3 min, downloads weights once
+```
+
+Until `modal setup` has been run, `--backend local_cpu` is the only one that
+works. It shells out to a separate interpreter that has torch
+(`Boutique Business/.venv-birefnet`) and takes 90–170 s an image cold — though
+a matte is cached after the first run, so a second pass over the same
+photograph is ~14 s.
 
 | Milestone | State |
 |---|---|

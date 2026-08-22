@@ -99,7 +99,7 @@ def save_correction(key: str, fixed_alpha):
     )
 
 
-def build_tab(srcs: list[str]) -> None:
+def build_tab(srcs: list[tuple[str, str]]) -> None:
     """Roughly one image in ten needs this; the rest never open the tab."""
     gr.Markdown(
         "### Correct a matte by hand\n\n"
@@ -114,7 +114,10 @@ def build_tab(srcs: list[str]) -> None:
 
     with gr.Row():
         with gr.Column(scale=1):
-            src = gr.Dropdown(srcs, label="Photograph", value=srcs[0] if srcs else None)
+            src = gr.Dropdown(
+                srcs, label="Photograph",
+                value=srcs[0][1] if srcs else None, filterable=True,
+            )
             backend = gr.Radio(available(), value="local_cpu", label="Matting backend")
             load = gr.Button("Load matte", variant="primary")
             feather = gr.Slider(
@@ -132,8 +135,9 @@ def build_tab(srcs: list[str]) -> None:
             save = gr.Button("Save correction", variant="stop")
             note = gr.Markdown()
         with gr.Column(scale=2):
+            gr.Markdown("#### Paint here — green adds, red erases")
             editor = gr.ImageEditor(
-                label="Paint here. Green adds, red erases.",
+                show_label=False,
                 type="numpy",
                 image_mode="RGBA",
                 sources=(),
@@ -147,7 +151,8 @@ def build_tab(srcs: list[str]) -> None:
                 eraser=gr.Eraser(),
                 height=520,
             )
-            result = gr.Image(label="Corrected matte preview", height=320)
+            gr.Markdown("#### Corrected matte preview")
+            result = gr.Image(show_label=False, height=320)
 
     load.click(load_matte, [src, backend], [editor, key_state, base_state, note])
     apply.click(

@@ -13,3 +13,10 @@ __pycache__/
 # changes, it should be a deliberate decision after triaging them — see
 # TASK.md §C.
 Business 1 Photos/
+
+# The library holds copies of every one of those photographs, so it inherits
+# the same reasoning exactly — including the watermarked and the identifiable
+# ones. index.json is excluded too: it names every file, and the rejection
+# reasons will say *why* a photograph was rejected, which for the six showing
+# customers is precisely the sentence you would not want public.
+library/

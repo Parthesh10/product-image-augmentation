@@ -355,9 +355,78 @@ gate results, timestamps. Rebuildable from the folders if lost, but it is what
 makes "show me everything still unprocessed" a query rather than a directory
 walk.
 
+### E.5 Progress — 2026-08-23
+
+Built on branch `fr-2.5-manual-mask-correction`:
+
+- [x] **E.1(1) and E.1(2) — the library structure**, in `library.py`.
+      `library/incoming/` holds every source photograph, flat and immutable;
+      `library/approved/<category>/<slug>/` is the filing destination, using
+      the storefront's own category slugs so filing is a move rather than a
+      translation. `check_categories()` re-reads the storefront's
+      `product.ts` and reports drift — they currently agree.
+- [x] **E.1(5) — one folder per product**, holding `source.*`, `selected/`,
+      `candidates/run-NN/` and `manifest.json`.
+- [x] **R3 — originals are never moved.** Import copies; `Business 1 Photos/`
+      stays untouched as the archive. Rejection is a status plus a mandatory
+      reason in the index, not a folder move, so there is no `rejected/`
+      directory. An empty folder nothing writes to would be worse than none.
+- [x] **R6 — provenance survives filing.** `is_preview` and `derived_from`
+      are written verbatim into the product's `manifest.json`, with a test.
+- [x] **R8 — the index is the state.** `index.json`, written atomically;
+      "everything still unprocessed" is a query.
+- [x] **R2 — matte reuse**, already delivered with FR-2.5. Retry costs one
+      GPU call, not one per variation.
+- [x] **FR-2.5 mask correction**, and the Gradio UI made readable — labels
+      were rendering as filled purple badges over a dark page, which made the
+      chrome louder than the photographs.
+
+Two things the import turned up:
+
+- **Six photographs were unreachable.** The source walker only descended into
+  the three known family folders, so the six sitting loose at the top of
+  `Business 1 Photos/` could not be selected in the CLI or the UI at all.
+  They are in the library now, with no family set, and the UI lists them
+  under `(unfiled)`.
+- **181 files are 180 photographs.** `Bangles/WhatsApp Image 2026-08-16 at
+  13.55.32 (2).jpeg` and `Bangles/WhatsApp Image 2026-08-16 at 14.00.17.jpeg`
+  are byte-identical. Content addressing collapsed them; a filename-keyed
+  index would have carried the duplicate forever.
+
+`library/` is gitignored, for exactly the reason `Business 1 Photos/` is — it
+holds copies of the same photographs, watermarked and identifiable ones
+included. `index.json` is excluded with it, because the rejection reasons will
+eventually say *why* a photograph was rejected.
+
+### Still to build for §E
+
+- [ ] **R1 — a source of variation.** Still the blocker for "retry / more
+      results": the pipeline is deterministic, so retry returns a
+      byte-identical image today. The knobs exist but are hardcoded —
+      `_place()` has `margin=0.10` and `cy=0.5` for flat-lay, `target_h=0.62`
+      and `cy=0.34` for decor; `compose()` has shadow `opacity` 0.30/0.38 and
+      a blur of `0.018 * min(w,h)`; `backgrounds.render()` already takes a
+      seed. Lifting those into a `Variation` that rides on `ctx.extra`, with
+      defaults identical to today's constants, is the next piece.
+- [ ] The operator UI proper: pick from `incoming/`, generate a variation set
+      of 3–4, compare, choose, file. The library and the matte cache are its
+      two dependencies and both now exist.
+- [ ] **R4** — show "mock on a model" disabled with its reason, not hidden.
+- [ ] **R7** — `sync.py`, the separate explicit copy into the storefront.
+
 ### E.4 Scope note
 
 This is a bigger piece than any single stage built so far, and it depends on
 `modal setup` having been done — a review-and-retry loop at 90–170s an image
 on the CPU backend is not usable. Sequence it after the Modal deployment, and
 after `restore` has been run at least once (§B pending).
+
+> **Partly overtaken, 2026-08-23.** `restore` has now run. And the matte cache
+> changes the arithmetic the rest of this note rests on: the 90–170s was
+> almost entirely the matting call, which is now paid once per photograph
+> rather than once per run. Measured on `local_cpu`, a second pass over the
+> same photograph is **13.5s**, and a variation set that only changes backdrop,
+> placement or relight does not re-matte at all. A review-and-retry loop at
+> 13.5s an iteration is usable. Modal is still needed for the *first* matte of
+> each photograph, so it remains the blocker for a batch run over 180 — but it
+> is no longer a blocker for building and using the loop itself.

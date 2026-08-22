@@ -4,7 +4,8 @@ Runs on the operator's machine and calls Modal for the one stage that needs a
 GPU. Every intermediate is shown, because the failure mode that actually
 happens is a bad matte three stages before the thing that looks wrong.
 
-    python -m imgaug.ui
+    $env:PYTHONPATH="src"
+    .venv\\Scripts\\python.exe -m imgaug.ui
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from pathlib import Path
 import gradio as gr
 from PIL import Image
 
-from . import backgrounds, maskedit_ui, stages  # noqa: F401 — importing registers the stages
+from . import backgrounds, maskedit_ui, stages, theme  # noqa: F401 — importing registers the stages
 from .backends import available, get_backend
 from .config import (
     FAMILY_DEFAULTS,
@@ -31,15 +32,32 @@ from .graphs import stages_for
 from .pipeline import ArtifactStore, Context, JobManifest, PipelineRunner
 
 
-def _sources() -> list[str]:
-    out = []
+def _sources() -> list[tuple[str, str]]:
+    """`(label, path)` pairs for a dropdown.
+
+    The label is the folder and filename, not the absolute path. A dropdown
+    showing `E:\\Claude Workspace\\Business 1\\Image Augmentation\\Busin…`
+    truncates before it reaches the only part that identifies the photograph.
+
+    Photographs sitting loose at the top of `Business 1 Photos/` are included.
+    They were invisible before — this walker only descended into the three
+    known family folders, so six of the 181 could not be selected at all.
+    """
+    out: list[tuple[str, str]] = []
     for folder in FOLDER_TO_FAMILY:
         d = PHOTOS_DIR / folder
         if d.is_dir():
             out += [
-                str(p) for p in sorted(d.iterdir())
+                (f"{folder} / {p.name}", str(p))
+                for p in sorted(d.iterdir())
                 if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
             ]
+    if PHOTOS_DIR.is_dir():
+        out += [
+            (f"(unfiled) / {p.name}", str(p))
+            for p in sorted(PHOTOS_DIR.iterdir())
+            if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
+        ]
     return out
 
 
@@ -115,31 +133,54 @@ def sync_family(family: str):
     )
 
 
-def build_pipeline_tab(srcs: list[str]) -> None:
+def build_pipeline_tab(srcs: list[tuple[str, str]]) -> None:
     with gr.Row():
-        with gr.Column(scale=1):
-            src = gr.Dropdown(srcs, label="Source photograph", value=srcs[0] if srcs else None)
-            upload = gr.Image(label="…or upload", type="filepath", height=200)
-            family = gr.Radio(
-                [f.value for f in Family], value=Family.FLOWER_JEWELLERY.value, label="Family"
-            )
-            graph = gr.Dropdown([g.value for g in Graph], value=Graph.FLAT_LAY.value, label="Graph")
-            material = gr.Dropdown(
-                [m.value for m in MaterialClass], value=MaterialClass.FLORAL.value,
-                label="Material class (drives relighting)",
-            )
-            bg = gr.Dropdown(
-                backgrounds.presets_for("flat_lay"), value="ivory_studio", label="Backdrop"
-            )
-            presets = gr.CheckboxGroup(
-                list(EXPORT_PRESETS), value=["square", "portrait_4x5"], label="Export presets"
-            )
-            backend = gr.Radio(available(), value="modal", label="Matting backend")
-            go = gr.Button("Run pipeline", variant="primary")
         with gr.Column(scale=2):
-            finals = gr.Gallery(label="Exports", height=420, columns=2)
+            src = gr.Dropdown(
+                srcs, label="Source photograph",
+                value=srcs[0][1] if srcs else None, filterable=True,
+            )
+            with gr.Row():
+                family = gr.Radio(
+                    [f.value for f in Family],
+                    value=Family.FLOWER_JEWELLERY.value, label="Family",
+                )
+            with gr.Row():
+                graph = gr.Dropdown(
+                    [g.value for g in Graph], value=Graph.FLAT_LAY.value, label="Graph",
+                )
+                bg = gr.Dropdown(
+                    backgrounds.presets_for("flat_lay"), value="ivory_studio",
+                    label="Backdrop",
+                )
+            with gr.Row():
+                backend = gr.Radio(available(), value="local_cpu", label="Matting backend")
+            go = gr.Button("Run pipeline", variant="primary", size="lg")
+
+            with gr.Accordion("More settings", open=False):
+                material = gr.Dropdown(
+                    [m.value for m in MaterialClass], value=MaterialClass.FLORAL.value,
+                    label="Material class (drives relighting)",
+                )
+                presets = gr.CheckboxGroup(
+                    list(EXPORT_PRESETS), value=["square", "portrait_4x5"],
+                    label="Export presets",
+                )
+                upload = gr.Image(label="…or upload a photograph", type="filepath", height=150)
+
+        with gr.Column(scale=3):
+            # A real heading rather than Gradio's floating label badge, which
+            # renders as a filled chip over the top-left corner of the frame
+            # and reads as louder than the images underneath it.
+            gr.Markdown("#### Exports")
+            finals = gr.Gallery(
+                show_label=False, height=400, columns=2,
+                elem_classes=["thin-gallery"],
+            )
             report = gr.Markdown()
-            arts = gr.Gallery(label="Every intermediate artifact", height=300, columns=4)
+
+    with gr.Accordion("Every intermediate artifact", open=False):
+        arts = gr.Gallery(show_label=False, height=300, columns=5)
 
     family.change(sync_family, family, [graph, material, bg])
     upload.change(lambda p: gr.update(value=p) if p else gr.update(), upload, src)
@@ -152,14 +193,15 @@ def build_pipeline_tab(srcs: list[str]) -> None:
 
 def build() -> gr.Blocks:
     srcs = _sources()
-    # Gradio 6 moved `theme` from the Blocks constructor to launch(); passing it
-    # here is silently ignored rather than an error, so the UI was rendering
-    # unthemed. See main().
-    with gr.Blocks(title="Image Augmentation — Business 1") as demo:
+    with gr.Blocks(
+        title="Image Augmentation — Business 1",
+        css=theme.CSS,
+        js=theme.FORCE_LIGHT,
+    ) as demo:
         gr.Markdown(
             "# Image Augmentation\n"
             "Product photo in, composited catalogue image out. "
-            "Matting runs on Modal; everything else runs here."
+            "Matting is the only stage that needs a GPU; everything else runs here."
         )
         with gr.Tabs():
             with gr.Tab("Run the pipeline"):
@@ -170,7 +212,7 @@ def build() -> gr.Blocks:
 
 
 def main() -> None:
-    build().launch(inbrowser=True, theme=gr.themes.Soft())
+    build().launch(inbrowser=True, theme=theme.theme())
 
 
 if __name__ == "__main__":
