@@ -94,6 +94,8 @@ classDiagram
         +str profile
         +restore auto_or_bool
         +list colourways
+        +bool reuse_alpha
+        +Path alpha_override
     }
 
     class StageRegistry {
@@ -167,6 +169,87 @@ rather than code.
 **Only `matte` and `restore` know a backend exists.** That is the entire
 surface of the local/remote split, and it is why moving from Modal to anything
 else is a class in `backends.py`, not a redesign.
+
+
+### 2b. The operator layer's types
+
+Section 2 is the pipeline spine. These are the types the layer above it moves
+around — added 2026-08-23, and kept as a second diagram rather than folded into
+the first because they have almost no overlap: the spine knows nothing about
+any of them, and that is the point.
+
+```mermaid
+classDiagram
+    direction LR
+
+    class Photo {
+        +str sha
+        +str filename
+        +str family
+        +str status
+        +str category
+        +str slug
+        +str reason
+        +str chosen_run
+        +float imported_at
+        +float decided_at
+        +path()
+    }
+
+    class Variation {
+        +str name
+        +str backdrop
+        +int seed
+        +float margin
+        +float hang_height
+        +float centre_x
+        +float centre_y
+        +float shadow_opacity
+        +float shadow_blur
+        +for_graph(graph) Variation
+        +describe() str
+    }
+
+    class Candidate {
+        +str run_id
+        +Variation variation
+        +list exports
+        +bool passed
+        +dict gates
+        +list warnings
+        +float seconds
+        +str error
+        +label() str
+    }
+
+    class Screened {
+        +str sha
+        +int width
+        +int height
+        +str status
+        +short_edge() int
+        +unrenderable() bool
+    }
+
+    Photo "1" --> "0..*" Candidate : generates
+    Candidate --> Variation : rendered with
+    Photo --> Screened : measured as
+    Variation ..> JobConfig : overrides at render time
+```
+
+**`Photo` is the index row, not the file.** Its `sha` is the sha256 of the
+file's bytes, which is why two copies of one photograph under different names
+are one `Photo` and why editing a photograph makes a different one.
+
+**`Variation` resolves before it is used.** `for_graph()` fills every `None`
+from the graph's defaults, so the stages never carry `None` handling and a
+resolved variation can be written into a manifest as the literal record of
+what produced an image.
+
+**`Candidate` carries its failures.** A render that missed its gates comes
+back with the numbers, and one that could not run at all comes back with
+`error` set. Neither is dropped: the operator decides whether a delta-E of 3.1
+matters for this piece, and a silently missing candidate just looks like a bug.
 
 ---
 
@@ -467,9 +550,10 @@ Honest list, so this document ages visibly rather than quietly.
   shows this option disabled with that reason rather than hiding it.
 - **`DiffusionBackground` is a seam that raises.** §3's `background` stage is
   procedural only today — nine presets, all deterministic.
-- **§2's class diagram predates the operator layer.** It shows the pipeline
-  spine and nothing in §10, so the two must be read together until it is
-  redrawn.
+- **§2 and §2b are two diagrams, not one.** The spine and the operator layer
+  have almost no overlap, so they are drawn separately. If they ever start
+  sharing types, that is the signal to merge them — and also the signal that
+  something has leaked across a boundary that was deliberate.
 
 ---
 

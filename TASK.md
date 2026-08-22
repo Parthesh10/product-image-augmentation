@@ -35,6 +35,10 @@ all, and pretending otherwise is how they stay open for months.
 | 10 | **P2** | Diffusion backgrounds for the decor line | Me | `DiffusionBackground` is the seam and raises today |
 | 11 | **P3** | Choose the brand name | **You** | Storefront launch. Three places change together |
 | 12 | **P3** | Docs 05, 06, 08 — never written | Me | Nothing. **Doc 07 is now written**; 05/06/08 unlinked so no reference points at a missing file |
+| 13 | ~~P3~~ | ~~FR-3.2: 12 backdrop presets minimum~~ **DONE 2026-08-23** | Me | Was 9, now 13. Four new registers: wood, ceremonial green, warm pale, decor textile |
+| 14 | ~~P3~~ | ~~Doc 07 Data Model; ARCHITECTURE §10; one test command~~ **DONE** | Me | 61 tests across 8 files run by `tests/run_all.py` |
+| 15 | ~~P3~~ | ~~ARCHITECTURE §2's class diagram predates the operator layer~~ **DONE** | Me | §2b added for `Photo`, `Variation`, `Candidate`, `Screened`. Kept separate because the spine and the operator layer share no types |
+| 16 | **P3** | `work/` grows without bound | Me | Scratch, so harmless, but a `--clean` would save asking |
 
 ### Storefront, separately
 
