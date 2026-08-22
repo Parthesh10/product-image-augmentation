@@ -1,7 +1,7 @@
 # TASK — state of play
 
 Working log for picking this up in a fresh conversation. Last updated
-**2026-08-22**.
+**2026-08-23**.
 
 Two separate projects live under `Business 1/`. Both are covered here because
 they share a subject and got worked on together.
@@ -10,6 +10,42 @@ they share a subject and got worked on together.
 |---|---|---|
 | Jewellery storefront | `Business 1/jwelery-business/` | `github.com/Parthesh10/jwelery-business` |
 | Image augmentation pipeline | `Business 1/Image Augmentation/` | `github.com/Parthesh10/product-image-augmentation` |
+
+---
+
+## PRIORITY BOARD
+
+Every open task, ranked. **P0 blocks something else; P1 is next; P2 is real but
+waiting on a dependency; P3 is worth doing and blocks nothing.** The *Owner*
+column matters as much as the priority — four of these cannot be done by me at
+all, and pretending otherwise is how they stay open for months.
+
+| # | Pri | Task | Owner | Blocks / note |
+|---|---|---|---|---|
+| 1 | **P0** | `modal setup` + `modal deploy modal_app.py` | **You** — OAuth, I cannot run it | A batch over 180 photographs. Not the retry loop any more (see §E.4) |
+| 2 | **P0** | Send the phone originals as **Document**, not Photo | **You** | **37 of 180 photographs are unusable without this** — measured, see §F. No longer a "free win"; it is a blocker |
+| 3 | ~~P0~~ | ~~R1 — a source of variation~~ **DONE 2026-08-23** | Me | `variations.py` + `candidates.py`. A set of 4 renders on one matte |
+| 4 | **P0** | Operator UI: pick → generate a set → compare → choose → file | Me | The §E deliverable. Everything it depends on now exists |
+| 5 | **P1** | Triage the 180 photographs: ~20 watermarked, 6 with faces | **You** decide, me to assist | Publishing anything new. I can flag candidates; the call is yours |
+| 6 | **P1** | R4 — show "mock on a model" disabled *with its reason* | Me | Stops the question being asked repeatedly |
+| 7 | **P1** | R7 — `sync.py`, the explicit one-way copy into the storefront | Me | Wiring outputs into the site |
+| 8 | **P2** | M2b bangle stacks — forearm landmarks, occlusion, stack order | Me | Gated on a wrist plate library that does not exist. Largest family |
+| 9 | **P2** | Batch the whole catalogue and wire outputs into the storefront | Me | Depends on 1, 4, 5 |
+| 10 | **P2** | Diffusion backgrounds for the decor line | Me | `DiffusionBackground` is the seam and raises today |
+| 11 | **P3** | Choose the brand name | **You** | Storefront launch. Three places change together |
+| 12 | **P3** | Docs 05, 06, 07, 08 — never written | Me | Nothing |
+
+### Storefront, separately
+
+| # | Pri | Task | Owner |
+|---|---|---|---|
+| S1 | **P0** | Decide on `catalogue-carousels-and-colours` — merge or leave | **You** |
+| S2 | **P1** | Fill `instagram`, `email`, shop address in `site.ts` | **You** |
+| S3 | **P1** | Launch-blocking pages: bangle sizing / delivery (R19), returns (R20) | Me, needs your policy |
+| S4 | **P2** | Rewrite the About page in the family's own words | **You** |
+
+**Working order for me right now: 3 → 4 → 6 → 7.** Items 1, 2, 5 and 11 are
+yours and nothing I do can substitute for them.
 
 ---
 
@@ -246,6 +282,39 @@ projects inherits the difference. The restoration layer exists to make the
 best of copies — it infers detail, it does not recover it. Real originals beat
 it outright.
 
+> **Measured 2026-08-23, and it is worse than "still not taken".** 37 of the
+> 180 photographs are 502 px on the short edge, below the 512 px floor, and
+> `ingest` refuses them outright — 21% of the library cannot produce a
+> catalogue image at all. Restoration cannot rescue them; `ingest` rejects
+> them before it would ever run. Full census in **§F**.
+
+---
+
+## F. Resolution census — 2026-08-23
+
+Measured across all 180 photographs in the library, against the floors in
+`config.THRESHOLDS`.
+
+| Band | Count | What it means |
+|---|---|---|
+| **< 512 px short edge** | **37** | **Rejected outright.** `ingest` raises; no render is possible |
+| 512–1023 px | 57 | Runs, warns. Restoration helps; it does not recover detail |
+| ≥ 1024 px | 86 | Clean |
+
+All 37 rejects are **502 px**, all in the bangles family, and almost all from a
+single WhatsApp batch (`IMG-20200115-WA00xx`). That is 21% of the library that
+cannot produce a catalogue image at all — not "would look better with
+originals", but *cannot run*.
+
+This is what moves §D from a nice-to-have to item 2 on the board. The
+restoration layer cannot help here either: it infers plausible micro-detail, it
+does not recover discarded information, and `ingest` refuses these before it
+would ever be reached.
+
+Worth knowing when triaging: one of the photographs that *does* clear the bar
+comfortably is 3024×4032 — a genuine original that reached the set somehow. So
+the originals do exist, at least for some pieces.
+
 ---
 
 ## E. NEXT UP — operator UI with a review-and-file workflow
@@ -398,9 +467,34 @@ holds copies of the same photographs, watermarked and identifiable ones
 included. `index.json` is excluded with it, because the rejection reasons will
 eventually say *why* a photograph was rejected.
 
+- [x] **R1 — a source of variation** (`variations.py`, `candidates.py`).
+      The knobs that were hardcoded in `_place` and `compose` — margin, hang
+      height, centre, shadow opacity and blur — now come from a `Variation`,
+      with backdrop preset and seed alongside them. **Every default reproduces
+      the previous constant exactly**, verified two ways: a test asserting an
+      absent variation composites byte-identically to an explicit default, and
+      a full pipeline run whose gates came back at 1.545 / 0.5957 / 0.9366,
+      unchanged.
+
+      Relight strength is deliberately *not* variable. It already solves for
+      itself against the ΔE budget, and letting a variation override that
+      would let the operator pick a render that fails NFR-Q2 because it looked
+      nicer. The budget is not a preference.
+
+      `candidates.generate()` renders a set of 4. Measured on `local_cpu` with
+      a 3024×4032 source: **124.8 s for the first, then 59–65 s each** — the
+      difference is the matte, paid once. The four came back at ΔE 1.211, 1.20,
+      2.261 and 1.146, which is the evidence they are genuinely different
+      renders rather than the same image four times.
+
+      A source the pipeline refuses outright stops the set after the first
+      attempt, because it will fail identically for every variation — that is a
+      property of the photograph, not the backdrop.
+
 ### Still to build for §E
 
-- [ ] **R1 — a source of variation.** Still the blocker for "retry / more
+- [ ] ~~**R1 — a source of variation.**~~ Done, above. Former note kept for
+      the record: Still the blocker for "retry / more
       results": the pipeline is deterministic, so retry returns a
       byte-identical image today. The knobs exist but are hardcoded —
       `_place()` has `margin=0.10` and `cy=0.5` for flat-lay, `target_h=0.62`

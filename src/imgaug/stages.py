@@ -11,8 +11,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter, ImageOps
 
-from . import alphacache, backgrounds
+from . import alphacache, backgrounds, variations
 from .backends import get_backend
+from .variations import Variation
 from .color import delta_e2000, mean_product_lab, rgb_to_lab, srgb_to_linear
 from .config import EXPORT_PRESETS, OUT_DIR, THRESHOLDS, Graph, MaterialClass
 from .pipeline import REGISTRY, Context, GateResult
@@ -172,12 +173,19 @@ def background(ctx: Context) -> Context:
     scale = 1600 / max(w, h)
     size = (max(int(w * scale), 640), max(int(h * scale), 640)) if scale > 1 else (w, h)
 
-    bg = backgrounds.render(ctx.cfg.background, size, seed=abs(hash(ctx.job_id)) % 9973)
+    # A variation may override which backdrop and which seed, which is the
+    # single biggest visible difference between two candidate renders (R1).
+    var = ctx.extra.get("variation")
+    preset = (var.backdrop if var and var.backdrop else ctx.cfg.background)
+    seed = abs(hash(ctx.job_id)) % 9973 + (var.seed if var else 0)
+
+    bg = backgrounds.render(preset, size, seed=seed)
     ctx.background = bg
     ctx.extra["composite_size"] = size
-    ctx.extra["key_direction"] = backgrounds.key_direction(ctx.cfg.background)
-    ctx.extra["key_luminance"] = backgrounds.key_luminance(ctx.cfg.background)
-    ctx.store.image("background", ctx.cfg.background, bg)
+    ctx.extra["backdrop_used"] = preset
+    ctx.extra["key_direction"] = backgrounds.key_direction(preset)
+    ctx.extra["key_luminance"] = backgrounds.key_luminance(preset)
+    ctx.store.image("background", preset, bg)
     return ctx
 
 
@@ -299,8 +307,20 @@ def relight(ctx: Context) -> Context:
 # ---------------------------------------------------------------- 5. composite
 
 
-def _place(alpha: np.ndarray, product: Image.Image, size: tuple[int, int], graph: Graph):
-    """Scale and position the product within the composite frame."""
+def _place(
+    alpha: np.ndarray,
+    product: Image.Image,
+    size: tuple[int, int],
+    graph: Graph,
+    var: Variation | None = None,
+):
+    """Scale and position the product within the composite frame.
+
+    The numbers come from `var`, which defaults to the values this function
+    hardcoded before variations existed — so an absent `var` renders exactly
+    what it always did.
+    """
+    v = (var or variations.DEFAULT).for_graph(graph)
     cw, ch = size
     ys, xs = np.nonzero(alpha > 0.02)
     if len(xs) == 0:
@@ -313,14 +333,14 @@ def _place(alpha: np.ndarray, product: Image.Image, size: tuple[int, int], graph
 
     if graph is Graph.DECOR:
         # Hangs from the top of the frame, as a door hanging does.
-        target_h = ch * 0.62
+        target_h = ch * v.hang_height
         scale = target_h / bh
-        cx, cy = 0.5, 0.34
+        cx, cy = v.centre_x, v.centre_y
     else:
         # Flat-lay: fill the frame with a consistent margin.
-        margin = 0.10
+        margin = v.margin
         scale = min(cw * (1 - 2 * margin) / bw, ch * (1 - 2 * margin) / bh)
-        cx, cy = 0.5, 0.5
+        cx, cy = v.centre_x, v.centre_y
 
     nw, nh = max(int(bw * scale), 8), max(int(bh * scale), 8)
     p_res = crop_p.resize((nw, nh), Image.LANCZOS)
@@ -342,6 +362,7 @@ def compose(
     alpha: np.ndarray,
     graph: Graph,
     key_dir: tuple[float, float],
+    var: Variation | None = None,
 ) -> tuple[Image.Image, np.ndarray]:
     """Place, shadow and composite the product onto `bg` at bg's resolution.
 
@@ -350,8 +371,9 @@ def compose(
     canvas aspect ratio, so pasting a 16:9 composite onto a fresh square canvas
     leaves the inner rectangle visible as a seam.
     """
+    v = (var or variations.DEFAULT).for_graph(graph)
     cw, ch = bg.size
-    p_res, a_res, ox, oy = _place(alpha, product, (cw, ch), graph)
+    p_res, a_res, ox, oy = _place(alpha, product, (cw, ch), graph, v)
 
     full_a = np.zeros((ch, cw), dtype=np.float32)
     full_p = np.zeros((ch, cw, 3), dtype=np.float32)
@@ -366,7 +388,7 @@ def compose(
 
     # --- contact shadow, offset away from the key light
     kx, ky = key_dir
-    blur = max(int(min(cw, ch) * 0.018), 3)
+    blur = max(int(min(cw, ch) * v.shadow_blur), 3)
     off_x = int(-np.sign(kx) * min(cw, ch) * 0.012)
     off_y = int(-np.sign(ky) * min(cw, ch) * 0.016)
 
@@ -382,8 +404,7 @@ def compose(
     hs, wsd = ch - abs(off_y), cw - abs(off_x)
     sh[ys0 : ys0 + hs, xs0 : xs0 + wsd] = s_arr[yd0 : yd0 + hs, xd0 : xd0 + wsd]
 
-    opacity = 0.30 if graph is Graph.DECOR else 0.38
-    ground = _arr(bg) * (1 - opacity * sh[..., None])
+    ground = _arr(bg) * (1 - v.shadow_opacity * sh[..., None])
 
     # --- edge refinement: pull the matte in by a hair, then feather.
     # Matting models are slightly generous at the boundary, and a one-pixel
@@ -406,6 +427,7 @@ def composite(ctx: Context) -> Context:
         ctx.alpha,
         ctx.cfg.graph,
         ctx.extra.get("key_direction", (-0.25, -0.45)),
+        ctx.extra.get("variation"),
     )
     ctx.store.mask("composite", "alpha-refined", ctx.composited_alpha)
     ctx.store.image("composite", "result", ctx.composited)
@@ -475,7 +497,10 @@ def export(ctx: Context) -> Context:
     for name in ctx.cfg.presets:
         preset = EXPORT_PRESETS[name]
         canvas = backgrounds.render(ctx.cfg.background, (preset.width, preset.height), seed=seed)
-        out, _ = compose(canvas, ctx.product, ctx.alpha, ctx.cfg.graph, key_dir)
+        out, _ = compose(
+            canvas, ctx.product, ctx.alpha, ctx.cfg.graph, key_dir,
+            ctx.extra.get("variation"),
+        )
         path = OUT_DIR / f"{stem}--{name}.jpg"
         out.save(path, "JPEG", quality=preset.quality, subsampling=1, optimize=True)
         ctx.exports[name] = str(path)
@@ -615,7 +640,10 @@ def colourways(ctx: Context) -> Context:
         canvas = backgrounds.render(
             ctx.cfg.background, (preset.width, preset.height), seed=seed
         )
-        out, _ = compose(canvas, _img(tinted), ctx.alpha, ctx.cfg.graph, key_dir)
+        out, _ = compose(
+            canvas, _img(tinted), ctx.alpha, ctx.cfg.graph, key_dir,
+            ctx.extra.get("variation"),
+        )
         path = OUT_DIR / f"{stem}--colourway-{cw.name}.jpg"
         out.save(path, "JPEG", quality=preset.quality, subsampling=1, optimize=True)
         ctx.exports[f"colourway_{cw.name}"] = str(path)
