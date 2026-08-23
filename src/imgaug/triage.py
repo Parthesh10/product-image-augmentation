@@ -251,7 +251,7 @@ def main(argv: list[str] | None = None) -> int:
     print("  Watermarks and faces are NOT screened. Three watermark detectors")
     print("  were tried and all three were wrong in both directions; the signal")
     print("  is semantic and needs OCR. There is no face model here either.")
-    print("  The contact sheet is the tool — 180 photographs take a few minutes.")
+    print(f"  The contact sheet is the tool — {len(rows)} photographs take a few minutes.")
     if a.sheet:
         p = contact_sheet(limit=a.limit)
         print(f"\n  contact sheet -> {p}")

@@ -50,7 +50,7 @@ about images. See [Vision & Scope §1.1a](docs/01-vision-and-scope.md).
 | 03 | [Non-Functional Requirements](docs/03-non-functional-requirements.md) | Performance, VRAM budgets, quality gates, reliability |
 | 04 | [Architecture](docs/04-architecture.md) | Component design, data flow, execution backends |
 | 05 | *Model & Repository Selection* | **Not written.** Candidate models, VRAM, licences. Partly overtaken — the models actually chosen are recorded in doc 11 |
-| 06 | *Aesthetic Specification* | **Not written.** The nine shipped backdrops are defined in `src/imgaug/backgrounds.py` |
+| 06 | *Aesthetic Specification* | **Not written.** The 13 shipped backdrops are defined in `src/imgaug/backgrounds.py` |
 | 07 | [Data Model](docs/07-data-model.md) | Folder layout, `index.json`, `manifest.json`, the caches, and what is deliberately not in git |
 | 08 | *Licensing & Compliance* | **Not written.** Dropped from blocking to background when the apparel line was paused — Business 1 needs no try-on or identity model |
 | 09 | [Roadmap](docs/09-roadmap.md) | Milestones with acceptance criteria |
@@ -65,14 +65,16 @@ the links are removed rather than left pointing at files that do not exist.
 
 ## Scope
 
-**Business 1 — prioritised.** Three product families, confirmed against 28 real sample
-photographs ([doc 10](docs/10-input-image-assessment.md)):
+**Business 1 — prioritised.** Three product families. The table below is the
+original assessment sample ([doc 10](docs/10-input-image-assessment.md)); the
+library now holds 94 photographs — 180 imported, 86 discarded as low
+quality (see *Discarding a photograph* below):
 
-| Family | Count | Treatment | Needs a body part? |
-|---|---|---|---|
-| **Bangles** (silk thread chooda) | 18 | Stack fitted along the forearm, per-bangle occlusion | Yes — wrist plate |
-| **Flower jewellery** (bridal sets) | 6 | Flat-lay, background replaced | No |
-| **Diwali decor** (Shubh Labh door hangings) | 4 | Placed in a doorway or wall scene | No — architectural |
+| Family | Assessment sample | Full library | Treatment | Needs a body part? |
+|---|---|---|---|---|
+| **Bangles** (silk thread chooda) | 18 | 68 | Stack fitted along the forearm, per-bangle occlusion | Yes — wrist plate |
+| **Flower jewellery** (bridal sets) | 6 | 15 | Flat-lay, background replaced | No |
+| **Diwali decor** (Shubh Labh door hangings) | 4 | 5 | Placed in a doorway or wall scene | No — architectural |
 
 **Business 2 — deprioritised.** Apparel (evening gowns, lehengas / langas) is paused. It
 needs 16 GB of VRAM and has unresolved model-licensing questions; neither blocks
@@ -126,9 +128,16 @@ matches them. **A GPU upgrade is a config change, not a redesign** (AD-9).
 
 ## Status
 
-**M0, M1 and M2a are built and produce passing output.** A flower-jewellery set
-renders on a generated backdrop at ΔE2000 = 1.70 against a 3.0 budget, with every
-intermediate artifact inspectable. See **[doc 11](docs/11-implementation.md)**.
+**M0, M1 and M2a are built and produce passing output**, and there is now a
+working **operator layer** on top of them — a photo library, a variation
+engine, candidate generation, manual mask correction, and a one-way handoff
+into the storefront. A flower-jewellery set renders on a generated backdrop at
+ΔE2000 = 1.70 against a 3.0 budget, with every intermediate artifact
+inspectable. See **[doc 11](docs/11-implementation.md)** for the pipeline and
+**[ARCHITECTURE §10](ARCHITECTURE.md)** for the operator layer.
+
+**61 tests, one command:** `.venv\Scripts\python.exe tests
+un_all.py`.
 
 ### Running it
 
@@ -204,11 +213,29 @@ $env:PYTHONPATH="src"
 .venv\Scripts\python.exe -m imgaug.library --prune            # drop dead entries
 ```
 
+**Discarding a photograph.** Move the original into `Business 1 Photos/Archive
+low quality/` and the importer stops seeing it — that folder is in
+`IGNORED_SOURCE_DIRS` (`config.py`) and is never descended into, so a discard
+survives the next `--import`. The copy already inside `library/` is cleared
+out separately, matched by content hash so a rename does not hide it:
+
+```powershell
+.venv\Scripts\python.exe -m imgaug.library --drop-ignored --dry-run
+.venv\Scripts\python.exe -m imgaug.library --drop-ignored
+```
+
+It deletes the library copy and its index row, never the original. 86 of the
+first 180 went this way — every one of the 37 that fell below the 512 px floor,
+plus 49 more the operator did not want — leaving **94** photographs, all of
+them renderable.
+
 ### Triaging what can be published
 
 Before anything new goes on the site: roughly 20 photographs carry another
-vendor's watermark and 6 show customers' faces. This writes all 180 onto one
-self-contained page, grouped by family, large enough to judge.
+vendor's watermark and 6 show customers' faces. This writes all 94 onto one
+self-contained page, grouped by family, large enough to judge — a contact
+sheet, in the darkroom sense: every frame on one sheet, at a size you can
+decide from.
 
 ```powershell
 .venv\Scripts\python.exe -m imgaug.triage --sheet
@@ -267,15 +294,16 @@ photograph is ~14 s.
 | Milestone | State |
 |---|---|
 | M0 Foundation | ✅ Built |
-| M1 Shared spine | ✅ Built — ingest → matte → background → relight → composite → gates → export |
+| M1 Shared spine | ✅ Built — ingest → restore → matte → background → relight → composite → gates → export → colourways |
 | M2a Flat-lay and decor | ✅ Built — both graphs, material class drives relighting |
 | M2b Bangle stacks | ⬜ Not built — needs the wrist plate library |
+| **Operator layer** *(not a numbered milestone — added 2026-08-23)* | ✅ Built — photo library, variation engine, candidate generation (one matte, N renders), FR-2.5 mask correction, storefront handoff, triage contact sheet |
 
 | Doc | State |
 |---|---|
 | 01-04, 09, 10 | ✅ Written |
-| 05 Model & Repository Selection | ⬜ Not written |
+| 05 Model & Repository Selection | ⬜ Not written — partly overtaken; models actually chosen are in doc 11 |
 | 06 Aesthetic Specification | ⬜ Not written — backgrounds are procedural for now (doc 11 §11.4) |
-| 07 Data Model | ⬜ Not written — the shipped schema is `pipeline.py` + `config.py` |
-| 08 Licensing & Compliance | ⬜ Not written — blocks the apparel line (deprioritised) |
+| **07 Data Model** | ✅ **Written 2026-08-23** — the library layout, `index.json`, `manifest.json`, the two caches, and what is deliberately not in git |
+| 08 Licensing & Compliance | ⬜ Not written — dropped to background when apparel was paused |
 | 11 Implementation | ✅ Written |
